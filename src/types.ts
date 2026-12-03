@@ -1,0 +1,149 @@
+export type UserRole = 'client' | 'admin' | 'staff';
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  avatar_url: string | null;
+  phone: string;
+  role: UserRole;
+  specialty: string;
+  space_slug: string;
+  created_at: string;
+}
+
+export interface ClinicSettings {
+  id: number;
+  name: string;
+  address: string;
+  google_maps_url: string;
+  provider_whatsapp: string;
+  provider_name: string;
+  open_hour: string;
+  close_hour: string;
+}
+
+export interface Category {
+  id: number;
+  name: string;
+  description: string;
+  color: string;
+  sort_order: number;
+}
+
+export interface StaffMember {
+  id: string;
+  email?: string;
+  name: string;
+  specialty: string;
+  avatar_url: string | null;
+  phone: string;
+}
+
+export interface Service {
+  id: number;
+  category_id: number;
+  category_name: string;
+  category_color: string;
+  name: string;
+  description: string;
+  price_cents: number;
+  duration_minutes: number;
+  requires_payment: boolean;
+  is_evaluation: boolean;
+  active: boolean;
+  staff: StaffMember[];
+}
+
+export interface TimeSlot {
+  start_time: string;
+  end_time: string;
+  available: boolean;
+}
+
+export interface AppointmentPhoto {
+  id: number;
+  appointment_id: number;
+  phase: 'before' | 'after';
+  slot_index: 1 | 2 | 3;
+  file_url: string;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export interface Appointment {
+  id: number;
+  client_id: string;
+  service_id: number;
+  staff_id: string;
+  date: string;
+  start_time: string;
+  end_time: string;
+  type: 'paid' | 'evaluation';
+  execution_mode: 'scheduled' | 'on_the_spot';
+  status: 'pending_confirmation' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
+  payment_status: 'paid' | 'unpaid' | 'not_required';
+  payment_method: 'pix' | 'card' | null;
+  amount_cents: number;
+  confirmed_via_whatsapp: boolean;
+  confirmed_at: string | null;
+  reminder_2h_sent: boolean;
+  parent_appointment_id: number | null;
+  evaluation_outcome: 'rescheduled' | 'on_the_spot' | null;
+  notes: string;
+  created_at: string;
+  client_name: string;
+  client_email: string;
+  client_phone: string;
+  client_avatar: string | null;
+  client_space_slug: string;
+  service_name: string;
+  duration_minutes: number;
+  is_evaluation: boolean;
+  requires_payment: boolean;
+  category_name: string;
+  category_color: string;
+  staff_name: string;
+  staff_specialty: string;
+  staff_avatar: string | null;
+  clinic_address: string;
+  google_maps_url: string;
+  photos: AppointmentPhoto[];
+}
+
+export interface WhatsAppMessage {
+  id: number;
+  recipient_role: 'client' | 'provider';
+  recipient_phone: string;
+  recipient_name: string;
+  user_id: string | null;
+  appointment_id: number | null;
+  direction: 'outbound' | 'inbound';
+  kind: string;
+  body: string;
+  created_at: string;
+}
+
+export interface AbandonedSession {
+  id: number;
+  client_id: string;
+  visited_at: string;
+  last_viewed_service_id: number | null;
+  status: 'active' | 'converted' | 'completed';
+  day_1_sent_at: string | null;
+  day_2_sent_at: string | null;
+  day_3_sent_at: string | null;
+  client_name: string;
+  client_phone: string;
+  service_name: string | null;
+}
+
+export function formatMoney(cents: number): string {
+  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+export function formatDateBR(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-');
+  if (!y || !m || !d) return dateStr;
+  return `${d}/${m}/${y}`;
+}
