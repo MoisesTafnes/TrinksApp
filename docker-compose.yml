@@ -32,7 +32,7 @@ services:
     container_name: wb-frontend
     restart: unless-stopped
     ports:
-      - "8080:80"
+      - "8086:80"
     depends_on:
       - wppconnect
     networks:
