@@ -9,6 +9,7 @@ import {
   type StaffMember,
   type TimeSlot,
   type User,
+  type WhatsAppAgentStatus,
   type WhatsAppMessage,
 } from '../types';
 import { isSupabaseConfigured, supabase } from './supabase';
@@ -68,6 +69,7 @@ interface LocalStore {
     day_3_sent_at: string | null;
   }>;
   whatsapp_messages: WhatsAppMessage[];
+  whatsapp_agent: WhatsAppAgentStatus;
   nextId: number;
 }
 
@@ -319,9 +321,26 @@ function createInitialLocalStore(): LocalStore {
         direction: 'outbound',
         kind: 'booking_provider',
         body: `📋 Nova Agenda (Avaliação Presencial)\nCliente: Ana Oliveira (+55 11 98888-1111)\nServiço: Avaliação Presencial Completa\nResponsável: Dra. Camila Silva\nHorário: ${tomorrow} • 10:00 às 10:30`,
+        delivery_status: 'queued',
+        sent_as_audio: false,
         created_at: now,
       },
     ],
+    whatsapp_agent: {
+      id: 1,
+      status: 'disconnected',
+      qr_code_base64: null,
+      qr_updated_at: null,
+      connected_phone: '',
+      connected_name: '',
+      connected_at: null,
+      voice_enabled: true,
+      voice_name: 'pt-BR-FranciscaNeural',
+      agent_url: 'http://localhost:3005',
+      requested_action: 'none',
+      last_error: '',
+      updated_at: now,
+    },
   };
 }
 
@@ -1050,6 +1069,7 @@ export const backend = {
           direction: 'outbound',
           kind: 'booking_client',
           body: clientBody,
+          delivery_status: 'queued',
         },
         {
           recipient_role: 'provider',
@@ -1060,6 +1080,7 @@ export const backend = {
           direction: 'outbound',
           kind: 'booking_provider',
           body: providerBody,
+          delivery_status: 'queued',
         },
       ]);
 
@@ -1237,6 +1258,7 @@ export const backend = {
             direction: 'outbound',
             kind: 'booking_client',
             body: clientBody,
+            delivery_status: 'queued',
           },
           {
             recipient_role: 'provider',
@@ -1247,6 +1269,7 @@ export const backend = {
             direction: 'outbound',
             kind: 'booking_provider',
             body: providerBody,
+            delivery_status: 'queued',
           },
         ]);
       }
@@ -1449,7 +1472,119 @@ export const backend = {
     return updatedList.find((a) => a.id === appointmentId)!;
   },
 
-  // ---------------- WHATSAPP & AI ----------------
+  // ---------------- WPPCONNECT REAL AGENT & AUDIO ----------------
+  async getWhatsAppAgentStatus(): Promise<WhatsAppAgentStatus> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('whatsapp_agent_status')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle();
+      if (!error && data) return data as WhatsAppAgentStatus;
+      return {
+        id: 1,
+        status: 'disconnected',
+        qr_code_base64: null,
+        qr_updated_at: null,
+        connected_phone: '',
+        connected_name: '',
+        connected_at: null,
+        voice_enabled: true,
+        voice_name: 'pt-BR-FranciscaNeural',
+        agent_url: '',
+        requested_action: 'none',
+        last_error: error?.message || '',
+        updated_at: new Date().toISOString(),
+      };
+    }
+
+    const store = getLocalStore();
+    if (!store.whatsapp_agent) {
+      store.whatsapp_agent = createInitialLocalStore().whatsapp_agent;
+      saveLocalStore(store);
+    }
+    if (store.whatsapp_agent.agent_url) {
+      try {
+        const res = await fetch(`${store.whatsapp_agent.agent_url.replace(/\/$/, '')}/status`);
+        if (res.ok) {
+          const live = (await res.json()) as { status?: WhatsAppAgentStatus['status']; qr?: string | null };
+          if (live.status) store.whatsapp_agent.status = live.status;
+          if (live.qr !== undefined) store.whatsapp_agent.qr_code_base64 = live.qr;
+          saveLocalStore(store);
+        }
+      } catch {
+        // WPPConnect agent URL offline
+      }
+    }
+    return store.whatsapp_agent;
+  },
+
+  async updateWhatsAppAgentConfig(
+    patch: Partial<Pick<WhatsAppAgentStatus, 'voice_enabled' | 'voice_name' | 'agent_url'>>
+  ): Promise<WhatsAppAgentStatus> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('whatsapp_agent_status')
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq('id', 1)
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+      return data as WhatsAppAgentStatus;
+    }
+
+    const store = getLocalStore();
+    store.whatsapp_agent = {
+      ...(store.whatsapp_agent || createInitialLocalStore().whatsapp_agent),
+      ...patch,
+      updated_at: new Date().toISOString(),
+    };
+    saveLocalStore(store);
+    return store.whatsapp_agent;
+  },
+
+  async requestWhatsAppAgentAction(
+    action: 'connect' | 'disconnect' | 'restart',
+    directAgentUrl?: string
+  ): Promise<WhatsAppAgentStatus> {
+    if (directAgentUrl && directAgentUrl.trim()) {
+      const cleanUrl = directAgentUrl.trim().replace(/\/$/, '');
+      try {
+        await fetch(`${cleanUrl}/${action}`, { method: 'POST' });
+      } catch {
+        // Fallback para fila via Supabase
+      }
+    }
+
+    if (isSupabaseConfigured && supabase) {
+      const nextStatus = action === 'disconnect' ? 'disconnected' : 'starting';
+      const { data, error } = await supabase
+        .from('whatsapp_agent_status')
+        .update({
+          requested_action: action,
+          status: nextStatus,
+          ...(action === 'disconnect' ? { qr_code_base64: null, connected_phone: '' } : {}),
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1)
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+      return data as WhatsAppAgentStatus;
+    }
+
+    const store = getLocalStore();
+    store.whatsapp_agent = {
+      ...(store.whatsapp_agent || createInitialLocalStore().whatsapp_agent),
+      requested_action: action,
+      status: action === 'disconnect' ? 'disconnected' : 'starting',
+      ...(action === 'disconnect' ? { qr_code_base64: null, connected_phone: '' } : {}),
+      updated_at: new Date().toISOString(),
+    };
+    saveLocalStore(store);
+    return store.whatsapp_agent;
+  },
+
   async getWhatsAppMessages(user: User, roleFilter?: 'client' | 'provider'): Promise<WhatsAppMessage[]> {
     if (isSupabaseConfigured && supabase) {
       let query = supabase.from('whatsapp_messages').select('*').order('id', { ascending: true });

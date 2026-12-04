@@ -128,8 +128,32 @@ create table if not exists public.whatsapp_messages (
     'ai_chat'
   )),
   body text not null,
+  delivery_status text not null default 'queued',
+  audio_url text,
+  sent_as_audio boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+-- 10. Estado e QR Code do Agente WPPConnect Real
+create table if not exists public.whatsapp_agent_status (
+  id integer primary key check (id = 1),
+  status text not null default 'disconnected' check (status in ('disconnected', 'starting', 'qr_ready', 'connected')),
+  qr_code_base64 text,
+  qr_updated_at timestamptz,
+  connected_phone text not null default '',
+  connected_name text not null default '',
+  connected_at timestamptz,
+  voice_enabled boolean not null default true,
+  voice_name text not null default 'pt-BR-FranciscaNeural',
+  agent_url text not null default '',
+  requested_action text not null default 'none' check (requested_action in ('none', 'connect', 'disconnect', 'restart')),
+  last_error text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+insert into public.whatsapp_agent_status (id, status, voice_enabled, voice_name)
+values (1, 'disconnected', true, 'pt-BR-FranciscaNeural')
+on conflict (id) do nothing;
 
 -- Funções auxiliares de permissão (evitam recursão em RLS)
 create or replace function public.current_user_role()
@@ -235,6 +259,7 @@ alter table public.appointments enable row level security;
 alter table public.appointment_photos enable row level security;
 alter table public.abandoned_sessions enable row level security;
 alter table public.whatsapp_messages enable row level security;
+alter table public.whatsapp_agent_status enable row level security;
 
 -- Políticas RLS
 drop policy if exists "clinic_read_all" on public.clinic_settings;
@@ -304,6 +329,13 @@ create policy "whatsapp_select" on public.whatsapp_messages
 drop policy if exists "whatsapp_insert" on public.whatsapp_messages;
 create policy "whatsapp_insert" on public.whatsapp_messages
   for insert with check (auth.uid() is not null);
+
+drop policy if exists "wpp_status_read_auth" on public.whatsapp_agent_status;
+create policy "wpp_status_read_auth" on public.whatsapp_agent_status
+  for select using (auth.uid() is not null);
+drop policy if exists "wpp_status_admin_write" on public.whatsapp_agent_status;
+create policy "wpp_status_admin_write" on public.whatsapp_agent_status
+  for all using (public.is_admin()) with check (public.is_admin());
 
 -- Storage Bucket para fotos Antes/Depois
 insert into storage.buckets (id, name, public)

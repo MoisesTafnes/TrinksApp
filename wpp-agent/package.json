@@ -1,0 +1,17 @@
+{
+  "name": "wb-studio-wpp-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.8",
+    "@wppconnect-team/wppconnect": "^1.37.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "msedge-tts": "^2.1.1"
+  }
+}

@@ -125,7 +125,26 @@ export interface WhatsAppMessage {
   direction: 'outbound' | 'inbound';
   kind: string;
   body: string;
+  delivery_status?: 'queued' | 'sent' | 'failed' | 'received';
+  audio_url?: string | null;
+  sent_as_audio?: boolean;
   created_at: string;
+}
+
+export interface WhatsAppAgentStatus {
+  id: number;
+  status: 'disconnected' | 'starting' | 'qr_ready' | 'connected';
+  qr_code_base64: string | null;
+  qr_updated_at: string | null;
+  connected_phone: string;
+  connected_name: string;
+  connected_at: string | null;
+  voice_enabled: boolean;
+  voice_name: string;
+  agent_url: string;
+  requested_action: 'none' | 'connect' | 'disconnect' | 'restart';
+  last_error: string;
+  updated_at: string;
 }
 
 export interface AbandonedSession {

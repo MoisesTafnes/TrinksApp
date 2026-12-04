@@ -4,14 +4,19 @@ import {
   Camera,
   Check,
   ImagePlus,
+  Loader2,
   MapPin,
   Palette,
   Pencil,
   Plus,
+  PowerOff,
+  QrCode,
+  RefreshCw,
   RotateCcw,
   Save,
   Sparkles,
   Trash2,
+  Volume2,
   Wand2,
 } from 'lucide-react';
 import { backend } from '../lib/backend';
@@ -23,6 +28,7 @@ import {
   THEME_PRESETS,
   type ThemePalette,
 } from '../lib/theme';
+import { speakGestVez } from '../lib/voice';
 import {
   formatMoney,
   type AbandonedSession,
@@ -31,6 +37,7 @@ import {
   type Service,
   type StaffMember,
   type User,
+  type WhatsAppAgentStatus,
 } from '../types';
 
 interface AdminPanelProps {
@@ -39,6 +46,7 @@ interface AdminPanelProps {
   categories: Category[];
   services: Service[];
   staff: StaffMember[];
+  initialSubTab?: 'palette' | 'whatsapp' | 'services' | 'categories' | 'staff' | 'clinic' | 'abandoned';
   onRefreshAll: () => Promise<void>;
   onOpenWhatsApp: () => void;
 }
@@ -49,12 +57,20 @@ export function AdminPanel({
   categories,
   services,
   staff,
+  initialSubTab = 'palette',
   onRefreshAll,
   onOpenWhatsApp,
 }: AdminPanelProps) {
-  const [tab, setTab] = useState<'palette' | 'services' | 'categories' | 'staff' | 'clinic' | 'abandoned'>('palette');
+  const [tab, setTab] = useState<'palette' | 'whatsapp' | 'services' | 'categories' | 'staff' | 'clinic' | 'abandoned'>(
+    initialSubTab
+  );
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  // Estado WPPConnect QR Code & Voz GestVez
+  const [wppStatus, setWppStatus] = useState<WhatsAppAgentStatus | null>(null);
+  const [wppBusy, setWppBusy] = useState(false);
+  const [agentUrlInput, setAgentUrlInput] = useState('');
 
   // Paleta de cores do negócio
   const [palette, setPalette] = useState<ThemePalette>(clinic.theme_palette || DEFAULT_THEME_PALETTE);
@@ -107,10 +123,71 @@ export function AdminPanel({
   };
 
   useEffect(() => {
+    setTab(initialSubTab);
+  }, [initialSubTab]);
+
+  useEffect(() => {
     if (tab === 'abandoned') {
       loadAbandoned();
     }
   }, [tab]);
+
+  const loadWppStatus = () => {
+    backend
+      .getWhatsAppAgentStatus()
+      .then((s) => {
+        setWppStatus(s);
+        setAgentUrlInput((prev) => prev || s.agent_url || '');
+      })
+      .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    if (tab !== 'whatsapp') return;
+    loadWppStatus();
+    const timer = setInterval(loadWppStatus, 3000);
+    return () => clearInterval(timer);
+  }, [tab]);
+
+  const handleWppAction = async (action: 'connect' | 'restart' | 'disconnect') => {
+    setWppBusy(true);
+    setErrorMsg('');
+    try {
+      const next = await backend.requestWhatsAppAgentAction(action, agentUrlInput);
+      setWppStatus(next);
+      notify(
+        action === 'disconnect'
+          ? 'WhatsApp desconectado.'
+          : 'Solicitação enviada ao WPPConnect! Aguardando QR Code...'
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao comunicar com o WPPConnect.');
+    } finally {
+      setWppBusy(false);
+    }
+  };
+
+  const handleToggleVoice = async (enabled: boolean) => {
+    setErrorMsg('');
+    try {
+      const next = await backend.updateWhatsAppAgentConfig({ voice_enabled: enabled });
+      setWppStatus(next);
+      notify(enabled ? 'Respostas em áudio (Voz GestVez) ativadas!' : 'Respostas em áudio desativadas.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao atualizar voz.');
+    }
+  };
+
+  const handleSaveAgentUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const next = await backend.updateWhatsAppAgentConfig({ agent_url: agentUrlInput.trim() });
+      setWppStatus(next);
+      notify('URL do servidor WPPConnect salva!');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar URL.');
+    }
+  };
 
   const notify = (msg: string) => {
     setStatusMsg(msg);
@@ -322,6 +399,7 @@ export function AdminPanel({
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {[
           { id: 'palette', label: 'Paleta & Marca' },
+          { id: 'whatsapp', label: 'WhatsApp (QR Code)' },
           { id: 'services', label: 'Serviços (4+ fotos)' },
           { id: 'categories', label: 'Categorias' },
           { id: 'staff', label: 'Responsáveis' },
@@ -352,6 +430,162 @@ export function AdminPanel({
       {errorMsg && (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700">
           {errorMsg}
+        </div>
+      )}
+
+      {/* TAB: WHATSAPP WPPCONNECT REAL (QR CODE + VOZ GESTVEZ) */}
+      {tab === 'whatsapp' && (
+        <div className="space-y-4">
+          <div className="brand-card p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <QrCode className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
+                <h2 className="text-xs font-extrabold uppercase tracking-wider">
+                  Conectar WhatsApp ao Agente (WPPConnect)
+                </h2>
+              </div>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                  wppStatus?.status === 'connected'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : wppStatus?.status === 'qr_ready'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {wppStatus?.status === 'connected'
+                  ? 'Conectado'
+                  : wppStatus?.status === 'qr_ready'
+                    ? 'QR Pronto'
+                    : wppStatus?.status === 'starting'
+                      ? 'Iniciando...'
+                      : 'Desconectado'}
+              </span>
+            </div>
+
+            {wppStatus?.last_error && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-[11px] text-rose-700">
+                {wppStatus.last_error}
+              </div>
+            )}
+
+            {/* Área do QR Code ao vivo */}
+            {wppStatus?.status === 'qr_ready' && wppStatus.qr_code_base64 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col items-center text-center space-y-3">
+                <img
+                  src={wppStatus.qr_code_base64}
+                  alt="QR Code WPPConnect"
+                  className="h-56 w-56 rounded-xl border border-slate-100 object-contain"
+                />
+                <p className="text-xs font-bold text-slate-800">
+                  Abra o WhatsApp no celular → Aparelhos conectados → Conectar aparelho
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Atualizando status automaticamente a cada 3 segundos...
+                </p>
+              </div>
+            ) : wppStatus?.status === 'starting' ? (
+              <div className="rounded-2xl border border-dashed p-6 flex flex-col items-center text-center gap-2">
+                <Loader2 className="h-7 w-7 animate-spin" style={{ color: 'var(--brand-primary)' }} />
+                <p className="text-xs font-bold">Iniciando navegador WPPConnect e gerando QR Code...</p>
+                <p className="text-[11px] opacity-65">
+                  Certifique-se de que o serviço `wpp-agent` esteja rodando.
+                </p>
+              </div>
+            ) : wppStatus?.status === 'connected' ? (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 space-y-1.5">
+                <p className="text-xs font-extrabold text-emerald-900">WhatsApp conectado e ativo!</p>
+                <p className="text-[11px] text-emerald-800">
+                  Número conectado: <strong>{wppStatus.connected_phone || 'Sessão autenticada'}</strong>{' '}
+                  {wppStatus.connected_name ? `(${wppStatus.connected_name})` : ''}
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed p-4 text-center text-xs opacity-75">
+                Clique abaixo para gerar o QR Code e parear o WhatsApp da clínica com o agente WPPConnect.
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={wppBusy}
+                onClick={() => handleWppAction(wppStatus?.status === 'qr_ready' ? 'restart' : 'connect')}
+                className="brand-btn inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                {wppStatus?.status === 'qr_ready' ? 'Gerar Novo QR' : 'Conectar WhatsApp'}
+              </button>
+              <button
+                type="button"
+                disabled={wppBusy || wppStatus?.status === 'disconnected'}
+                onClick={() => handleWppAction('disconnect')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-bold text-rose-700 disabled:opacity-45"
+              >
+                <PowerOff className="h-3.5 w-3.5" />
+                Desconectar
+              </button>
+            </div>
+          </div>
+
+          {/* Configuração de Áudio — Voz do GestVez */}
+          <div className="brand-card p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <Volume2 className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
+              <h2 className="text-xs font-extrabold uppercase tracking-wider">
+                Resposta em Áudio (Mesma Voz do GestVez)
+              </h2>
+            </div>
+
+            <label className="brand-soft-box flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-xs font-bold cursor-pointer">
+              <span>Enviar respostas do WhatsApp também em áudio PTT</span>
+              <input
+                type="checkbox"
+                checked={wppStatus?.voice_enabled ?? true}
+                onChange={(e) => handleToggleVoice(e.target.checked)}
+              />
+            </label>
+
+            <p className="text-[11px] opacity-75">
+              Perfil configurado: <strong>Voz Feminina PT-BR (Francisca / Maria • Rate 1.2x • Pitch 1.1)</strong> —
+              idêntica ao monitor de chamadas do GestVez.
+            </p>
+
+            <button
+              type="button"
+              onClick={() =>
+                speakGestVez(
+                  `Olá! Aqui é a assistente do ${clinic.name}. Seu atendimento está confirmado e enviaremos um lembrete duas horas antes!`
+                )
+              }
+              className="brand-btn-dark w-full inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold"
+            >
+              <Volume2 className="h-4 w-4" />
+              Testar Voz do GestVez agora
+            </button>
+          </div>
+
+          {/* URL direta do servidor wpp-agent */}
+          <form onSubmit={handleSaveAgentUrl} className="brand-card p-4 space-y-2.5">
+            <label className="block text-xs font-extrabold uppercase tracking-wider">
+              URL do Servidor WPPConnect (`wpp-agent`)
+            </label>
+            <div className="flex gap-2">
+              <input
+                value={agentUrlInput}
+                onChange={(e) => setAgentUrlInput(e.target.value)}
+                placeholder="http://localhost:3005 ou https://wpp.seudominio.com"
+                className="flex-1 rounded-xl border px-3 py-2 text-xs"
+                style={{ borderColor: 'var(--border)' }}
+              />
+              <button type="submit" className="brand-btn rounded-xl px-4 py-2 text-xs font-bold">
+                Salvar
+              </button>
+            </div>
+            <p className="text-[10px] opacity-65">
+              Comandos também trafegam automaticamente pelo Supabase, mesmo se a URL ficar em branco.
+            </p>
+          </form>
         </div>
       )}
 

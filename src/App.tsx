@@ -7,7 +7,7 @@ import { EvaluationActionModal } from './components/EvaluationActionModal';
 import { AutoInstallModal, InstallHeaderButton } from './components/InstallPrompt';
 import { LoginScreen } from './components/LoginScreen';
 import { ProcedurePhotosModal } from './components/ProcedurePhotosModal';
-import { WhatsAppSimulator } from './components/WhatsAppSimulator';
+import { WhatsAppAgentPanel } from './components/WhatsAppAgentPanel';
 import { backend } from './lib/backend';
 import { supabase } from './lib/supabase';
 import { applyThemePalette, loadCachedTheme } from './lib/theme';
@@ -19,6 +19,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [adminSubTab, setAdminSubTab] = useState<'palette' | 'whatsapp'>('palette');
   const [forceInstallModal, setForceInstallModal] = useState(false);
 
   const [clinic, setClinic] = useState<ClinicSettings | null>(null);
@@ -230,10 +231,12 @@ export default function App() {
           )}
 
           {activeTab === 'whatsapp' && (
-            <WhatsAppSimulator
+            <WhatsAppAgentPanel
               user={user}
-              appointments={appointments}
-              onRefreshAppointments={() => loadAppointments(user)}
+              onOpenAdminQr={() => {
+                setAdminSubTab('whatsapp');
+                setActiveTab('profile');
+              }}
             />
           )}
 
@@ -245,6 +248,7 @@ export default function App() {
                 categories={categories}
                 services={services}
                 staff={staff}
+                initialSubTab={adminSubTab}
                 onRefreshAll={loadCatalog}
                 onOpenWhatsApp={() => setActiveTab('whatsapp')}
               />
