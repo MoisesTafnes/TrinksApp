@@ -17,6 +17,7 @@ import {
   type StudioEvent,
   type TimeSlot,
   type User,
+  type UserRole,
   type WhatsAppAgentStatus,
   type WhatsAppMessage,
 } from '../types';
@@ -108,13 +109,25 @@ function createInitialLocalStore(): LocalStore {
       open_hour: '08:00',
       close_hour: '19:00',
       theme_palette: DEFAULT_THEME_PALETTE,
+      logo_url: null,
     },
     profiles: [
       {
+        id: 'super-admin-1',
+        email: 'superadmin@studiobeleza.com.br',
+        name: 'Super Admin',
+        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Super+Admin&backgroundColor=9A723A',
+        phone: '+55 81 99673-3246',
+        role: 'super_admin',
+        specialty: 'Gestor da Plataforma',
+        space_slug: 'super-admin',
+        created_at: now,
+      },
+      {
         id: 'admin-1',
         email: 'admin@studiobeleza.com.br',
-        name: 'Administrador Studio',
-        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Admin+Studio&backgroundColor=0f172a',
+        name: 'Fornecedor Studio',
+        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Fornecedor+Studio&backgroundColor=0f172a',
         phone: '+55 81 99673-3246',
         role: 'admin',
         specialty: 'Proprietária / Especialista',
@@ -507,6 +520,17 @@ export const backend = {
         .eq('id', 1)
         .select('*')
         .single();
+      if (error && 'logo_url' in payload && /logo_url/i.test(error.message)) {
+        const { logo_url: _omitted, ...withoutLogo } = payload;
+        const retry = await supabase
+          .from('clinic_settings')
+          .update(withoutLogo)
+          .eq('id', 1)
+          .select('*')
+          .single();
+        if (retry.error) throw new Error(retry.error.message);
+        return retry.data as ClinicSettings;
+      }
       if (error) throw new Error(error.message);
       return data as ClinicSettings;
     }
@@ -565,12 +589,107 @@ export const backend = {
       const { data, error } = await supabase
         .from('profiles')
         .select('id, email, name, specialty, avatar_url, phone')
-        .in('role', ['staff', 'admin'])
+        .in('role', ['staff', 'admin', 'super_admin'])
         .order('name', { ascending: true });
       if (error) throw new Error(error.message);
       return (data || []) as StaffMember[];
     }
-    return getLocalStore().profiles.filter((p) => p.role === 'staff' || p.role === 'admin');
+    return getLocalStore().profiles.filter(
+      (p) => p.role === 'staff' || p.role === 'admin' || p.role === 'super_admin'
+    );
+  },
+
+  async getAllProfiles(): Promise<User[]> {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: true });
+      if (error) throw new Error(error.message);
+      return (data || []) as User[];
+    }
+    return [...getLocalStore().profiles];
+  },
+
+  async updateUserRole(userId: string, role: UserRole): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('profiles').update({ role }).eq('id', userId);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    const store = getLocalStore();
+    const row = store.profiles.find((p) => p.id === userId);
+    if (!row) throw new Error('Conta não encontrada.');
+    row.role = role;
+    saveLocalStore(store);
+  },
+
+  async upsertAccountByEmail(payload: {
+    name: string;
+    email: string;
+    phone?: string;
+    role: 'admin' | 'client' | 'staff';
+  }): Promise<void> {
+    const cleanEmail = payload.email.trim().toLowerCase();
+    const cleanName = payload.name.trim();
+    const cleanPhone = (payload.phone || '').trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      throw new Error('Informe um e-mail Google válido.');
+    }
+
+    if (isSupabaseConfigured && supabase) {
+      const { data: existing } = await supabase
+        .from('profiles')
+        .select('id')
+        .ilike('email', cleanEmail)
+        .maybeSingle();
+
+      if (existing) {
+        const { error } = await supabase
+          .from('profiles')
+          .update({
+            role: payload.role,
+            ...(cleanName ? { name: cleanName } : {}),
+            ...(cleanPhone ? { phone: cleanPhone } : {}),
+          })
+          .eq('id', existing.id);
+        if (error) throw new Error(error.message);
+      } else {
+        const avatar = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(cleanName || cleanEmail)}&backgroundColor=0f172a`;
+        const { error } = await supabase.from('profiles').insert({
+          email: cleanEmail,
+          name: cleanName || cleanEmail.split('@')[0],
+          phone: cleanPhone,
+          specialty: payload.role === 'admin' ? 'Fornecedor de Serviço' : '',
+          avatar_url: avatar,
+          role: payload.role,
+          space_slug: makeSlug(cleanName || cleanEmail, cleanEmail),
+        });
+        if (error) throw new Error(error.message);
+      }
+      return;
+    }
+
+    const store = getLocalStore();
+    const existing = store.profiles.find((p) => p.email.toLowerCase() === cleanEmail);
+    if (existing) {
+      existing.role = payload.role;
+      if (cleanName) existing.name = cleanName;
+      if (cleanPhone) existing.phone = cleanPhone;
+    } else {
+      store.profiles.push({
+        id: `${payload.role}-${++store.nextId}`,
+        email: cleanEmail,
+        name: cleanName || cleanEmail.split('@')[0],
+        avatar_url: `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(cleanName || cleanEmail)}&backgroundColor=0f172a`,
+        phone: cleanPhone,
+        role: payload.role,
+        specialty: payload.role === 'admin' ? 'Fornecedor de Serviço' : '',
+        space_slug: makeSlug(cleanName || cleanEmail, cleanEmail),
+        created_at: new Date().toISOString(),
+      });
+    }
+    saveLocalStore(store);
   },
 
   async createStaff(payload: {

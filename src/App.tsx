@@ -10,10 +10,23 @@ import { LoginScreen } from './components/LoginScreen';
 import { PaymentsPage } from './components/PaymentsPage';
 import { ProcedurePhotosModal } from './components/ProcedurePhotosModal';
 import { ProductsPage } from './components/ProductsPage';
+import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { backend } from './lib/backend';
 import { supabase } from './lib/supabase';
 import { applyThemePalette, loadCachedTheme } from './lib/theme';
-import type { Appointment, Category, ClinicSettings, Product, ProductOrder, Service, StaffMember, StudioEvent, User } from './types';
+import {
+  isAdminRole,
+  isSuperAdminRole,
+  type Appointment,
+  type Category,
+  type ClinicSettings,
+  type Product,
+  type ProductOrder,
+  type Service,
+  type StaffMember,
+  type StudioEvent,
+  type User,
+} from './types';
 
 type ActiveTab = 'home' | 'appointments' | 'products' | 'payments' | 'events' | 'profile';
 
@@ -37,6 +50,7 @@ export default function App() {
 
   const [phoneInput, setPhoneInput] = useState('');
   const [savingPhone, setSavingPhone] = useState(false);
+  const [profileMode, setProfileMode] = useState<'super' | 'studio'>('super');
 
   useEffect(() => {
     applyThemePalette(loadCachedTheme());
@@ -178,11 +192,11 @@ export default function App() {
   return (
     <>
       <div className="app-shell">
-        {/* Header dinâmico com o título da página ativa (sem logo e sem nome fixo) */}
+        {/* Header dinâmico com o Nome Fantasia da empresa e título da página ativa */}
         <header className="ntwm-header">
           <div className="text-center">
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/75">
-              {headerMeta[activeTab].eyebrow}
+            <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-white/80 truncate px-2">
+              {clinic.name}
             </p>
             <h1 className="text-[20px] font-extrabold tracking-tight text-white leading-tight mt-0.5">
               {headerMeta[activeTab].title}
@@ -282,7 +296,64 @@ export default function App() {
           )}
 
           {activeTab === 'profile' &&
-            (user.role === 'admin' ? (
+            (isSuperAdminRole(user.role) ? (
+              <div className="space-y-4">
+                <div
+                  className="grid grid-cols-2 rounded-2xl border p-1 shadow-xs"
+                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setProfileMode('super')}
+                    className="rounded-xl py-2.5 text-xs font-extrabold transition"
+                    style={
+                      profileMode === 'super'
+                        ? { backgroundColor: 'var(--brand-dark)', color: '#fff' }
+                        : { color: 'var(--text)', opacity: 0.72 }
+                    }
+                  >
+                    Super Admin
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProfileMode('studio')}
+                    className="rounded-xl py-2.5 text-xs font-extrabold transition"
+                    style={
+                      profileMode === 'studio'
+                        ? { backgroundColor: 'var(--brand-dark)', color: '#fff' }
+                        : { color: 'var(--text)', opacity: 0.72 }
+                    }
+                  >
+                    Gestão do Studio
+                  </button>
+                </div>
+
+                {profileMode === 'super' ? (
+                  <>
+                    <SuperAdminPanel currentUser={user} onProfilesChanged={loadCatalog} />
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 py-3 text-xs font-bold text-rose-700"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Sair da conta ({user.name})
+                    </button>
+                  </>
+                ) : (
+                  <AdminPanel
+                    user={user}
+                    clinic={clinic}
+                    categories={categories}
+                    services={services}
+                    staff={staff}
+                    onRefreshAll={loadCatalog}
+                    onUserUpdated={(updated) => setUser(updated)}
+                    onLogout={handleLogout}
+                  />
+                )}
+              </div>
+            ) : isAdminRole(user.role) ? (
               <AdminPanel
                 user={user}
                 clinic={clinic}

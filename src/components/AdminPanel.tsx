@@ -288,6 +288,10 @@ export function AdminPanel({
   const [stSpecialty, setStSpecialty] = useState('');
 
   const [clName, setClName] = useState(clinic.name);
+  const [clProvider, setClProvider] = useState(clinic.provider_name);
+  const [clLogoUrl, setClLogoUrl] = useState(clinic.logo_url || '');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [savingIdentity, setSavingIdentity] = useState(false);
   const [clAddress, setClAddress] = useState(clinic.address);
   const [clMapsUrl, setClMapsUrl] = useState(clinic.google_maps_url);
   const [clWhatsapp, setClWhatsapp] = useState(clinic.provider_whatsapp);
@@ -298,6 +302,8 @@ export function AdminPanel({
 
   useEffect(() => {
     setClName(clinic.name);
+    setClProvider(clinic.provider_name);
+    setClLogoUrl(clinic.logo_url || '');
     setClAddress(clinic.address);
     setClMapsUrl(clinic.google_maps_url);
     setClWhatsapp(clinic.provider_whatsapp);
@@ -369,6 +375,43 @@ export function AdminPanel({
       window.dispatchEvent(new CustomEvent('wb-preferences-changed'));
     } catch {
       // ignore
+    }
+  };
+
+  const handleSaveIdentity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clName.trim()) return;
+    setSavingIdentity(true);
+    setErrorMsg('');
+    try {
+      await backend.updateClinic({
+        name: clName.trim(),
+        provider_name: clProvider.trim() || clinic.provider_name,
+        logo_url: clLogoUrl.trim() || null,
+      });
+      notify('Identidade e Nome Fantasia atualizados em todas as páginas!');
+      await onRefreshAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar identidade da empresa.');
+    } finally {
+      setSavingIdentity(false);
+    }
+  };
+
+  const handleUploadLogo = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingLogo(true);
+    setErrorMsg('');
+    try {
+      const url = await backend.uploadServicePhoto(file);
+      setClLogoUrl(url);
+      await backend.updateClinic({ logo_url: url });
+      notify('Logo da empresa atualizada!');
+      await onRefreshAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao enviar logo.');
+    } finally {
+      setUploadingLogo(false);
     }
   };
 
@@ -652,6 +695,8 @@ export function AdminPanel({
     try {
       await backend.updateClinic({
         name: clName,
+        provider_name: clProvider,
+        logo_url: clLogoUrl || null,
         address: clAddress,
         google_maps_url: clMapsUrl,
         provider_whatsapp: clWhatsapp,
@@ -763,6 +808,76 @@ export function AdminPanel({
         </p>
 
         <div className="space-y-2.5">
+          {/* Identidade da Empresa: Nome Fantasia + Responsável + Logo */}
+          <form
+            onSubmit={handleSaveIdentity}
+            className="rounded-[20px] border p-4 space-y-2.5"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+              boxShadow: '0 3px 12px rgba(20, 17, 15, 0.035)',
+            }}
+          >
+            <div>
+              <label className="block text-[13px] font-bold">Nome Fantasia da Empresa</label>
+              <p className="text-[11px] opacity-60">Aparece no topo de todas as páginas</p>
+            </div>
+            <input
+              type="text"
+              required
+              value={clName}
+              onChange={(e) => setClName(e.target.value)}
+              placeholder="Ex: WB — Studio Beleza Walkiane Buàrque"
+              className="w-full rounded-xl border bg-white px-3 py-2 text-xs font-semibold"
+              style={{ borderColor: 'var(--border)' }}
+            />
+
+            <div>
+              <label className="block text-[12px] font-bold">Responsável (rodapé da Agenda)</label>
+              <input
+                type="text"
+                required
+                value={clProvider}
+                onChange={(e) => setClProvider(e.target.value)}
+                placeholder="Nome da profissional responsável"
+                className="mt-1 w-full rounded-xl border bg-white px-3 py-2 text-xs font-semibold"
+                style={{ borderColor: 'var(--border)' }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src={clLogoUrl || '/logo-app-v7.png'}
+                  alt="Logo da empresa"
+                  className="h-10 w-10 rounded-xl object-contain border bg-black/5 p-0.5"
+                  style={{ borderColor: 'var(--border)' }}
+                />
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-dashed px-3 py-1.5 text-[11px] font-bold cursor-pointer bg-white hover:bg-black/5">
+                  <Camera className="h-3.5 w-3.5" />
+                  {uploadingLogo ? 'Enviando...' : 'Alterar logo'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingLogo}
+                    className="hidden"
+                    onChange={(e) => {
+                      handleUploadLogo(e.target.files?.[0]);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                </label>
+              </div>
+              <button
+                type="submit"
+                disabled={savingIdentity || uploadingLogo}
+                className="brand-btn rounded-xl px-4 py-2 text-xs font-bold"
+              >
+                {savingIdentity ? '...' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+
           {/* WhatsApp Oficial da Empresa */}
           <form
             onSubmit={handleSaveBusinessWhatsapp}

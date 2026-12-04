@@ -1,6 +1,31 @@
 import type { ThemePalette } from './lib/theme';
 
-export type UserRole = 'client' | 'admin' | 'staff';
+export type UserRole = 'super_admin' | 'admin' | 'staff' | 'client';
+
+export function isSuperAdminRole(role?: UserRole | null): boolean {
+  return role === 'super_admin';
+}
+
+export function isAdminRole(role?: UserRole | null): boolean {
+  return role === 'admin' || role === 'super_admin';
+}
+
+export function isStaffOrAdminRole(role?: UserRole | null): boolean {
+  return role === 'staff' || role === 'admin' || role === 'super_admin';
+}
+
+export function getRoleDisplayLabel(role: UserRole): string {
+  switch (role) {
+    case 'super_admin':
+      return 'Super Admin';
+    case 'admin':
+      return 'Fornecedor de Serviço';
+    case 'staff':
+      return 'Colaborador';
+    default:
+      return 'Cliente';
+  }
+}
 
 export interface User {
   id: string;
@@ -24,6 +49,7 @@ export interface ClinicSettings {
   open_hour: string;
   close_hour: string;
   theme_palette?: ThemePalette | null;
+  logo_url?: string | null;
 }
 
 export interface Category {

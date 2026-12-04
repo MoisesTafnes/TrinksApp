@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   CalendarClock,
   Camera,
-  Check,
   ExternalLink,
   MapPin,
   MessageCircle,
@@ -19,6 +18,7 @@ import {
   formatMoney,
   getEffectiveCreditStatus,
   hoursUntilAppointment,
+  isStaffOrAdminRole,
   type Appointment,
   type Service,
   type User,
@@ -55,7 +55,7 @@ export function AppointmentsList({
   const [rescheduleAppt, setRescheduleAppt] = useState<Appointment | null>(null);
   const [cancelError, setCancelError] = useState('');
 
-  const isStaffOrAdmin = user.role === 'admin' || user.role === 'staff';
+  const isStaffOrAdmin = isStaffOrAdminRole(user.role);
   const clinicDigits = normalizeBrWhatsApp(clinicWhatsapp);
 
   const totalCount = appointments.length;
@@ -112,52 +112,14 @@ export function AppointmentsList({
     setConfirmCancelAppt(appt);
   };
 
-  const statusInfo = (appt: Appointment) => {
-    if (appt.type === 'evaluation' && appt.status === 'pending_confirmation') {
-      return {
-        label: 'Avaliação gratuita',
-        bg: '#E8F2FC',
-        color: '#1E4E8C',
-        check: false,
-      };
+  const simpleStatusBadge = (appt: Appointment) => {
+    if (appt.status === 'cancelled') {
+      return { label: 'Cancelado', bg: '#FFE4E6', color: '#BE123C' };
     }
-    switch (appt.status) {
-      case 'confirmed':
-        return {
-          label: appt.confirmed_via_whatsapp ? 'Confirmado via WhatsApp' : 'Confirmado',
-          bg: '#E3F7ED',
-          color: '#166534',
-          check: true,
-        };
-      case 'pending_confirmation':
-        return {
-          label: 'Aguardando WhatsApp',
-          bg: '#FEF3C7',
-          color: '#92400E',
-          check: false,
-        };
-      case 'in_progress':
-        return {
-          label: 'Em atendimento',
-          bg: '#EDE9FE',
-          color: '#5B21B6',
-          check: false,
-        };
-      case 'completed':
-        return {
-          label: 'Concluído',
-          bg: '#F1F5F9',
-          color: '#334155',
-          check: true,
-        };
-      case 'cancelled':
-        return {
-          label: 'Cancelado',
-          bg: '#FFE4E6',
-          color: '#BE123C',
-          check: false,
-        };
+    if (appt.rescheduled_from_id) {
+      return { label: 'Remarcado', bg: '#E0F2FE', color: '#0369A1' };
     }
+    return { label: 'Agendado', bg: '#E3F7ED', color: '#166534' };
   };
 
   return (
@@ -226,7 +188,7 @@ export function AppointmentsList({
       ) : (
         <div className="space-y-3.5">
           {filtered.map((appt) => {
-            const st = statusInfo(appt);
+            const st = simpleStatusBadge(appt);
             const beforeCount = appt.photos.filter((p) => p.phase === 'before').length;
             const afterCount = appt.photos.filter((p) => p.phase === 'after').length;
             const totalPhotos = beforeCount + afterCount;
@@ -254,8 +216,8 @@ export function AppointmentsList({
                   boxShadow: '0 6px 22px rgba(20, 17, 15, 0.045)',
                 }}
               >
-                {/* Pílulas superiores centralizadas */}
-                <div className="flex items-center justify-center gap-2 flex-wrap">
+                {/* Categoria acima do título */}
+                <div className="flex items-center justify-center">
                   <span
                     className="rounded-full px-3 py-1 text-[11px] font-bold"
                     style={{
@@ -265,32 +227,22 @@ export function AppointmentsList({
                   >
                     {appt.category_name}
                   </span>
-
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold"
-                    style={{ backgroundColor: st.bg, color: st.color }}
-                  >
-                    {st.check && <Check className="h-3 w-3 stroke-[2.5]" />}
-                    {st.label}
-                  </span>
-
-                  {appt.execution_mode === 'on_the_spot' && (
-                    <span className="rounded-full bg-purple-100 px-2.5 py-1 text-[10px] font-bold text-purple-800">
-                      Na hora
-                    </span>
-                  )}
-
-                  {appt.rescheduled_from_id && (
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
-                      Remarcado do #{appt.rescheduled_from_id}
-                    </span>
-                  )}
                 </div>
 
                 {/* Título centralizado */}
                 <h3 className="text-[16px] font-extrabold text-center leading-snug">
                   {appt.service_name}
                 </h3>
+
+                {/* Célula única centralizada abaixo do título: Agendado, Cancelado ou Remarcado */}
+                <div className="flex items-center justify-center">
+                  <span
+                    className="inline-flex items-center justify-center rounded-full px-4 py-1 text-[11px] font-extrabold"
+                    style={{ backgroundColor: st.bg, color: st.color }}
+                  >
+                    {st.label}
+                  </span>
+                </div>
 
                 {/* Tabela Key-Value limpa em caixa bege */}
                 <div

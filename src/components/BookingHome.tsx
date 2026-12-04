@@ -67,8 +67,8 @@ export function buildBookingConfirmationMessage(appt: Appointment, clinicName: s
         ? `Pago (${formatMoney(appt.amount_cents)})`
         : appt.payment_status === 'deposit_paid'
           ? `Sinal 30% pago (${formatMoney(appt.deposit_cents)}) • Restante ${formatMoney(
-              Math.max(0, appt.amount_cents - appt.deposit_cents)
-            )} no atendimento`
+            Math.max(0, appt.amount_cents - appt.deposit_cents)
+          )} no atendimento`
           : `A pagar (${formatMoney(appt.amount_cents)})`;
 
   return [
@@ -113,6 +113,7 @@ export function BookingHome({
   const counterTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
   const swipeStartRef = useRef<{ serviceId: number; x: number; y: number } | null>(null);
   const suppressClickRef = useRef(false);
+  const shownCounterOnceRef = useRef<Set<number>>(new Set());
 
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [detailsModalService, setDetailsModalService] = useState<Service | null>(null);
@@ -157,10 +158,11 @@ export function BookingHome({
     });
   }, [services, mode, selectedCategoryId]);
 
-  // Exibir contador inicial por 2s e alternar fotos automaticamente a cada 4 segundos
+  // Exibir contador apenas na primeira carga da 1ª foto (só reaparece ao recarregar a página)
   useEffect(() => {
     visibleServices.forEach((svc) => {
-      if (svc.photos.length > 0) {
+      if (svc.photos.length > 0 && !shownCounterOnceRef.current.has(svc.id)) {
+        shownCounterOnceRef.current.add(svc.id);
         flashCounter(svc.id);
       }
     });
@@ -180,11 +182,6 @@ export function BookingHome({
         }
         return next;
       });
-      for (const svc of multiServices) {
-        if (swipeStartRef.current?.serviceId !== svc.id) {
-          flashCounter(svc.id);
-        }
-      }
     }, 4000);
 
     return () => clearInterval(timer);
@@ -297,7 +294,6 @@ export function BookingHome({
       const next = isAbsolute ? deltaOrIndex : (cur + deltaOrIndex + total) % total;
       return { ...prev, [serviceId]: next };
     });
-    flashCounter(serviceId);
   };
 
   const clinicWaDigits = normalizeBrWhatsApp(clinic.provider_whatsapp);
@@ -336,11 +332,11 @@ export function BookingHome({
             style={
               mode === 'paid'
                 ? {
-                    backgroundColor: 'var(--brand-dark)',
-                    color: '#FFFFFF',
-                    fontWeight: 700,
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
-                  }
+                  backgroundColor: 'var(--brand-dark)',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+                }
                 : { color: 'var(--text)', opacity: 0.72, fontWeight: 600 }
             }
           >
@@ -356,11 +352,11 @@ export function BookingHome({
             style={
               mode === 'evaluation'
                 ? {
-                    backgroundColor: 'var(--brand-dark)',
-                    color: '#FFFFFF',
-                    fontWeight: 700,
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
-                  }
+                  backgroundColor: 'var(--brand-dark)',
+                  color: '#FFFFFF',
+                  fontWeight: 700,
+                  boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+                }
                 : { color: 'var(--text)', opacity: 0.72, fontWeight: 600 }
             }
           >
@@ -384,15 +380,15 @@ export function BookingHome({
               style={
                 selectedCategoryId === 'all'
                   ? {
-                      backgroundColor: 'var(--brand-dark)',
-                      color: '#FFFFFF',
-                      borderColor: 'var(--brand-dark)',
-                    }
+                    backgroundColor: 'var(--brand-dark)',
+                    color: '#FFFFFF',
+                    borderColor: 'var(--brand-dark)',
+                  }
                   : {
-                      backgroundColor: 'var(--surface)',
-                      color: 'var(--text)',
-                      borderColor: 'var(--border)',
-                    }
+                    backgroundColor: 'var(--surface)',
+                    color: 'var(--text)',
+                    borderColor: 'var(--border)',
+                  }
               }
             >
               Todos
@@ -408,15 +404,15 @@ export function BookingHome({
                   style={
                     selectedCategoryId === cat.id
                       ? {
-                          backgroundColor: 'var(--brand-dark)',
-                          color: '#FFFFFF',
-                          borderColor: 'var(--brand-dark)',
-                        }
+                        backgroundColor: 'var(--brand-dark)',
+                        color: '#FFFFFF',
+                        borderColor: 'var(--brand-dark)',
+                      }
                       : {
-                          backgroundColor: 'var(--surface)',
-                          color: 'var(--text)',
-                          borderColor: 'var(--border)',
-                        }
+                        backgroundColor: 'var(--surface)',
+                        color: 'var(--text)',
+                        borderColor: 'var(--border)',
+                      }
                   }
                 >
                   {cat.name}
@@ -442,134 +438,123 @@ export function BookingHome({
               return (
                 <article
                   key={svc.id}
-                  className="rounded-[24px] border overflow-hidden"
+                  className="relative min-h-[340px] rounded-[24px] overflow-hidden border select-none touch-pan-y flex flex-col justify-between cursor-grab active:cursor-grabbing"
                   style={{
-                    backgroundColor: 'var(--surface)',
                     borderColor: 'var(--border)',
-                    boxShadow: '0 8px 28px rgba(20, 17, 15, 0.06)',
+                    boxShadow: '0 10px 28px rgba(20, 17, 15, 0.12)',
+                    background: mainPhoto ? '#14110F' : 'var(--header-grad)',
+                  }}
+                  onPointerDown={(e) => {
+                    suppressClickRef.current = false;
+                    swipeStartRef.current = { serviceId: svc.id, x: e.clientX, y: e.clientY };
+                  }}
+                  onPointerUp={(e) => {
+                    const start = swipeStartRef.current;
+                    swipeStartRef.current = null;
+                    if (!start || start.serviceId !== svc.id) return;
+                    const dx = e.clientX - start.x;
+                    const dy = e.clientY - start.y;
+                    if (Math.abs(dx) >= 35 && Math.abs(dx) > Math.abs(dy)) {
+                      suppressClickRef.current = true;
+                      changePhoto(svc.id, photos.length, dx < 0 ? 1 : -1, false);
+                    }
+                  }}
+                  onPointerCancel={() => {
+                    swipeStartRef.current = null;
+                  }}
+                  onClick={() => {
+                    if (!mainPhoto) return;
+                    if (suppressClickRef.current) {
+                      suppressClickRef.current = false;
+                      return;
+                    }
+                    setLightboxUrl(mainPhoto);
                   }}
                 >
-                  {/* Carrossel com troca automática a cada 4s + deslize por arrasto (sem setinhas) */}
+                  {/* Foto cobrindo toda a área do card */}
                   {mainPhoto && (
-                    <div
-                      className="relative h-60 w-full bg-slate-900 select-none touch-pan-y cursor-grab active:cursor-grabbing"
-                      onPointerDown={(e) => {
-                        suppressClickRef.current = false;
-                        swipeStartRef.current = { serviceId: svc.id, x: e.clientX, y: e.clientY };
-                      }}
-                      onPointerUp={(e) => {
-                        const start = swipeStartRef.current;
-                        swipeStartRef.current = null;
-                        if (!start || start.serviceId !== svc.id) return;
-                        const dx = e.clientX - start.x;
-                        const dy = e.clientY - start.y;
-                        if (Math.abs(dx) >= 35 && Math.abs(dx) > Math.abs(dy)) {
-                          suppressClickRef.current = true;
-                          changePhoto(svc.id, photos.length, dx < 0 ? 1 : -1, false);
-                        }
-                      }}
-                      onPointerCancel={() => {
-                        swipeStartRef.current = null;
-                      }}
-                    >
-                      <img
-                        src={mainPhoto}
-                        alt={svc.name}
-                        draggable={false}
-                        onClick={() => {
-                          if (suppressClickRef.current) {
-                            suppressClickRef.current = false;
-                            return;
-                          }
-                          setLightboxUrl(mainPhoto);
-                        }}
-                        className="h-full w-full object-cover"
-                      />
-
-                      {/* Badge branca de categoria */}
-                      <span
-                        className="absolute top-3.5 left-3.5 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold shadow-sm"
-                        style={{ color: 'var(--text)' }}
-                      >
-                        {svc.category_name}
-                      </span>
-
-                      {/* Contador 1/N visível por 2 segundos e depois some */}
-                      {photos.length > 0 && (
-                        <span
-                          className={`pointer-events-none absolute top-3.5 right-3.5 rounded-full bg-black/55 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-white transition-opacity duration-300 ${
-                            showCounter ? 'opacity-100' : 'opacity-0'
-                          }`}
-                        >
-                          {photoIdx + 1}/{photos.length}
-                        </span>
-                      )}
-
-                      {photos.length > 1 && (
-                        <>
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
-                          <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-1.5">
-                            {photos.map((_, idx) => {
-                              const isActive = idx === photoIdx;
-                              return (
-                                <button
-                                  key={`${svc.id}-dot-${idx}`}
-                                  type="button"
-                                  aria-label={`Ir para foto ${idx + 1}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    changePhoto(svc.id, photos.length, idx, true);
-                                  }}
-                                  className={`h-1.5 rounded-full transition-all ${
-                                    isActive ? 'w-5 bg-white' : 'w-1.5 bg-white/55 hover:bg-white/80'
-                                  }`}
-                                />
-                              );
-                            })}
-                          </div>
-                        </>
-                      )}
-                    </div>
+                    <img
+                      src={mainPhoto}
+                      alt={svc.name}
+                      draggable={false}
+                      className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500"
+                    />
                   )}
 
-                  {/* Corpo centralizado do card */}
-                  <div className="p-5 text-center">
-                    {!mainPhoto && (
+                  {/* Gradiente escuro suave para leitura sobre a imagem */}
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/20" />
+
+                  {/* Topo: Categoria à esquerda + Contador único (apenas na 1ª carga) à direita */}
+                  <div className="relative z-10 flex items-center justify-between p-3.5">
+                    <span
+                      className="rounded-full bg-white/90 backdrop-blur-xs px-3 py-1 text-[11px] font-bold shadow-sm"
+                      style={{ color: 'var(--text)' }}
+                    >
+                      {svc.category_name}
+                    </span>
+
+                    {photos.length > 0 && (
                       <span
-                        className="mb-2 inline-block rounded-full px-3 py-1 text-[11px] font-bold"
-                        style={{ backgroundColor: 'var(--brand-soft)', color: 'var(--brand-accent)' }}
+                        className={`pointer-events-none rounded-full bg-black/55 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-white transition-opacity duration-300 ${showCounter ? 'opacity-100' : 'opacity-0'
+                          }`}
                       >
-                        {svc.category_name}
+                        {photoIdx + 1}/{photos.length}
                       </span>
                     )}
-                    <h3 className="text-[17px] font-extrabold tracking-tight leading-snug">
-                      {svc.name}
-                    </h3>
-                    <p
-                      className="mt-1 text-[20px] font-extrabold tracking-tight"
-                      style={{ color: 'var(--brand-accent)' }}
-                    >
-                      {svc.is_evaluation ? 'Gratuito' : formatMoney(svc.price_cents)}
-                    </p>
-                    <p className="mt-1.5 text-xs opacity-65 leading-relaxed max-w-[320px] mx-auto">
-                      {svc.duration_minutes} min · {svc.description}
-                    </p>
+                  </div>
 
-                    <div className="mt-4 flex items-center gap-2.5">
+                  {/* Base: Nome + Valor + Botões translúcidos sobre a foto */}
+                  <div className="relative z-10 p-5 pt-16 text-center space-y-3">
+                    {photos.length > 1 && (
+                      <div className="flex items-center justify-center gap-1.5">
+                        {photos.map((_, idx) => {
+                          const isActive = idx === photoIdx;
+                          return (
+                            <button
+                              key={`${svc.id}-dot-${idx}`}
+                              type="button"
+                              aria-label={`Ir para foto ${idx + 1}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                changePhoto(svc.id, photos.length, idx, true);
+                              }}
+                              className={`h-1.5 rounded-full transition-all ${isActive ? 'w-5 bg-white' : 'w-1.5 bg-white/55 hover:bg-white/80'
+                                }`}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div>
+                      <h3 className="text-[18px] font-extrabold tracking-tight leading-snug text-white drop-shadow">
+                        {svc.name}
+                      </h3>
+                      <p className="mt-1 text-[19px] font-extrabold tracking-tight text-white/95 drop-shadow">
+                        {svc.is_evaluation ? 'Gratuito' : formatMoney(svc.price_cents)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 pt-0.5">
                       <button
                         type="button"
-                        onClick={() => openBookingFor(svc)}
-                        className="brand-btn flex-1 rounded-2xl py-3 px-4 text-xs font-extrabold shadow-sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openBookingFor(svc);
+                        }}
+                        className="flex-1 rounded-2xl py-3 px-4 text-xs font-extrabold text-white bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/35 shadow-sm transition"
                       >
                         Agendar este serviço
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDetailsModalService(svc)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDetailsModalService(svc);
+                        }}
                         aria-label="Detalhes do serviço"
                         title="Detalhes do serviço"
-                        className="h-11 w-11 shrink-0 rounded-2xl border bg-white flex items-center justify-center transition hover:bg-black/[0.03]"
-                        style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                        className="h-11 w-11 shrink-0 rounded-2xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/35 text-white flex items-center justify-center transition"
                       >
                         <Info className="h-4 w-4" />
                       </button>
@@ -581,6 +566,17 @@ export function BookingHome({
           </div>
         )}
       </section>
+
+      {/* Rodapé da Agenda: Logo da empresa + Nome do responsável */}
+      <footer className="pt-4 pb-2 flex flex-col items-center text-center gap-1.5 opacity-85">
+        <img
+          src={clinic.logo_url || '/logo-app-v7.png'}
+          alt={clinic.name}
+          className="h-12 w-12 rounded-2xl object-contain drop-shadow-sm"
+        />
+        <p className="text-xs font-extrabold tracking-tight">{clinic.provider_name}</p>
+        <p className="text-[10.5px] opacity-65">{clinic.name}</p>
+      </footer>
 
       {/* Modal de Detalhes do Serviço */}
       {detailsModalService && (
@@ -887,11 +883,11 @@ export function BookingHome({
                 href={
                   clinicWaDigits
                     ? `https://wa.me/${clinicWaDigits}?text=${encodeURIComponent(
-                        buildBookingConfirmationMessage(confirmWhatsappModal, clinic.name)
-                      )}`
+                      buildBookingConfirmationMessage(confirmWhatsappModal, clinic.name)
+                    )}`
                     : `https://wa.me/?text=${encodeURIComponent(
-                        buildBookingConfirmationMessage(confirmWhatsappModal, clinic.name)
-                      )}`
+                      buildBookingConfirmationMessage(confirmWhatsappModal, clinic.name)
+                    )}`
                 }
                 target="_blank"
                 rel="noopener noreferrer"

@@ -19,6 +19,8 @@ import {
 import { backend } from '../lib/backend';
 import {
   formatMoney,
+  isAdminRole,
+  isStaffOrAdminRole,
   type ClinicSettings,
   type Product,
   type ProductOrder,
@@ -71,8 +73,8 @@ export function ProductsPage({
   onRefresh,
   onUserUpdated,
 }: ProductsPageProps) {
-  const isAdmin = user.role === 'admin';
-  const isStaffOrAdmin = user.role === 'admin' || user.role === 'staff';
+  const isAdmin = isAdminRole(user.role);
+  const isStaffOrAdmin = isStaffOrAdminRole(user.role);
 
   const [subTab, setSubTab] = useState<'catalog' | 'orders'>('catalog');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -97,6 +99,7 @@ export function ProductsPage({
   const counterTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
   const swipeStartRef = useRef<{ productId: number; x: number; y: number } | null>(null);
   const suppressClickRef = useRef(false);
+  const shownCounterOnceRef = useRef<Set<number>>(new Set());
 
   // Modais
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
@@ -156,7 +159,10 @@ export function ProductsPage({
 
   useEffect(() => {
     filteredProducts.forEach((p) => {
-      if (p.photos.length > 0) flashCounter(p.id);
+      if (p.photos.length > 0 && !shownCounterOnceRef.current.has(p.id)) {
+        shownCounterOnceRef.current.add(p.id);
+        flashCounter(p.id);
+      }
     });
   }, [filteredProducts.map((p) => p.id).join(',')]);
 
@@ -184,7 +190,6 @@ export function ProductsPage({
       const next = (cur + delta + product.photos.length) % product.photos.length;
       return { ...prev, [product.id]: next };
     });
-    flashCounter(product.id);
   };
 
   const resetForm = () => {
@@ -654,7 +659,6 @@ export function ProductsPage({
                               suppressClickRef.current = false;
                               return;
                             }
-                            flashCounter(prod.id);
                             setLightboxUrl(currentPhoto);
                           }}
                           className="h-full w-full object-cover cursor-zoom-in transition-opacity duration-500"

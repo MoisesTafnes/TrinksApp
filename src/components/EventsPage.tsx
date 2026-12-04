@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { backend } from '../lib/backend';
-import { formatDateBR, formatMoney, type ClinicSettings, type StudioEvent, type User } from '../types';
+import { formatDateBR, formatMoney, isAdminRole, type ClinicSettings, type StudioEvent, type User } from '../types';
 import { normalizeBrWhatsApp } from './BookingHome';
 
 interface EventsPageProps {
@@ -30,7 +30,7 @@ function getTodayDateString(): string {
 }
 
 export function EventsPage({ user, clinic, events, onRefresh }: EventsPageProps) {
-  const isAdmin = user.role === 'admin';
+  const isAdmin = isAdminRole(user.role);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [title, setTitle] = useState('');

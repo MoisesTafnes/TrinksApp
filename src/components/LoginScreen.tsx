@@ -65,9 +65,10 @@ export function LoginScreen({ clinicName, onAuthenticated, onOpenInstallModal }:
   };
 
   const roleBadge = (role: User['role']) => {
-    if (role === 'admin') return { label: 'Admin', cls: 'bg-slate-900 text-white' };
+    if (role === 'super_admin') return { label: 'Super Admin', cls: 'bg-amber-950 text-amber-100' };
+    if (role === 'admin') return { label: 'Fornecedor de Serviço', cls: 'bg-slate-900 text-white' };
     if (role === 'staff') return { label: 'Colaborador', cls: 'bg-indigo-100 text-indigo-800' };
-    return { label: 'Espaço do Cliente', cls: 'bg-emerald-100 text-emerald-800' };
+    return { label: 'Cliente', cls: 'bg-emerald-100 text-emerald-800' };
   };
 
   const handleInstallAction = async () => {

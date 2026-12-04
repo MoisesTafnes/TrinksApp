@@ -7,6 +7,7 @@ import {
   formatDateTimeBR,
   formatMoney,
   getEffectiveCreditStatus,
+  isStaffOrAdminRole,
   paidSoFarCents,
   type Appointment,
   type User,
@@ -26,7 +27,7 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
   const [chosenMethod, setChosenMethod] = useState<'pix' | 'card'>('pix');
   const [busy, setBusy] = useState(false);
 
-  const isStaffOrAdmin = user.role === 'admin' || user.role === 'staff';
+  const isStaffOrAdmin = isStaffOrAdminRole(user.role);
 
   const payableAppointments = useMemo(
     () => appointments.filter((a) => a.type === 'paid' && (a.status !== 'cancelled' || (a.deposit_cents || 0) > 0)),
