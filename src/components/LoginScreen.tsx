@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Download, UserPlus, X } from 'lucide-react';
+import { useState } from 'react';
+import { Download, X } from 'lucide-react';
 import { backend } from '../lib/backend';
 import type { User } from '../types';
 import { usePwaInstall } from './InstallPrompt';
@@ -10,65 +10,29 @@ interface LoginScreenProps {
   onOpenInstallModal: () => void;
 }
 
-export function LoginScreen({ clinicName, onAuthenticated, onOpenInstallModal }: LoginScreenProps) {
+export function LoginScreen({ clinicName, onAuthenticated: _onAuthenticated, onOpenInstallModal }: LoginScreenProps) {
   const { isInstalled, canNativePrompt, promptNativeInstall } = usePwaInstall();
-  const [accounts, setAccounts] = useState<User[]>([]);
-  const [showPicker, setShowPicker] = useState(false);
-  const [showNewForm, setShowNewForm] = useState(false);
-  const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [loadingProvider, setLoadingProvider] = useState<'google' | 'apple' | 'demo' | null>(null);
+  const [loadingProvider, setLoadingProvider] = useState<'google' | 'apple' | null>(null);
   const [error, setError] = useState('');
   const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
 
-  useEffect(() => {
-    if (!backend.isSupabaseReady) {
-      backend.listDemoAccounts().then(setAccounts).catch(() => undefined);
-    }
-  }, []);
-
   const triggerOAuthLogin = async (provider: 'google' | 'apple') => {
     setError('');
-    if (backend.isSupabaseReady) {
-      setLoadingProvider(provider);
-      try {
-        if (provider === 'google') {
-          await backend.signInWithGoogle();
-        } else {
-          await backend.signInWithApple();
-        }
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : `Erro ao iniciar login com ${provider === 'google' ? 'Google' : 'Apple'}.`
-        );
-        setLoadingProvider(null);
-      }
-      return;
-    }
-    setShowPicker(true);
-  };
-
-  const loginWithDemoGoogle = async (payload: { email: string; name?: string; phone?: string }) => {
-    setLoadingProvider('demo');
-    setError('');
+    setLoadingProvider(provider);
     try {
-      const user = await backend.signInDemoGoogle(payload);
-      onAuthenticated(user);
+      if (provider === 'google') {
+        await backend.signInWithGoogle();
+      } else {
+        await backend.signInWithApple();
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao entrar.');
-    } finally {
+      setError(
+        err instanceof Error
+          ? err.message
+          : `Erro ao iniciar login com ${provider === 'google' ? 'Google' : 'Apple'}.`
+      );
       setLoadingProvider(null);
     }
-  };
-
-  const roleBadge = (role: User['role']) => {
-    if (role === 'super_admin') return { label: 'Super Admin', cls: 'bg-amber-950 text-amber-100' };
-    if (role === 'admin') return { label: 'Fornecedor de Serviço', cls: 'bg-slate-900 text-white' };
-    if (role === 'staff') return { label: 'Colaborador', cls: 'bg-indigo-100 text-indigo-800' };
-    return { label: 'Cliente', cls: 'bg-emerald-100 text-emerald-800' };
   };
 
   const handleInstallAction = async () => {
@@ -269,131 +233,6 @@ export function LoginScreen({ clinicName, onAuthenticated, onOpenInstallModal }:
             >
               Entendi
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* Picker Local (Preview sem Supabase) */}
-      {showPicker && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-[390px] rounded-[22px] bg-white p-5 text-slate-900 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 font-bold text-slate-700">
-                  G
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Escolha uma conta</h3>
-                  <p className="text-[11px] text-slate-500">Para entrar em {clinicName}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPicker(false)}
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {!showNewForm ? (
-              <div className="mt-3.5 space-y-2 max-h-[60dvh] overflow-y-auto">
-                {accounts.map((acc) => {
-                  const badge = roleBadge(acc.role);
-                  return (
-                    <button
-                      key={acc.id}
-                      type="button"
-                      disabled={loadingProvider === 'demo'}
-                      onClick={() => loginWithDemoGoogle({ email: acc.email })}
-                      className="flex w-full items-center justify-between gap-2.5 rounded-2xl border border-slate-200 p-2.5 text-left transition hover:bg-slate-50"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <img
-                          src={acc.avatar_url || ''}
-                          alt={acc.name}
-                          className="h-9 w-9 rounded-full bg-slate-100 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-slate-900">{acc.name}</p>
-                          <p className="truncate text-[11px] text-slate-500">{acc.email}</p>
-                        </div>
-                      </div>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.cls}`}>
-                        {badge.label}
-                      </span>
-                    </button>
-                  );
-                })}
-
-                <button
-                  type="button"
-                  onClick={() => setShowNewForm(true)}
-                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 py-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                >
-                  <UserPlus className="h-4 w-4" />
-                  Usar outra conta (Criar novo espaço)
-                </button>
-              </div>
-            ) : (
-              <form
-                className="mt-4 space-y-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  loginWithDemoGoogle({ email, name, phone });
-                }}
-              >
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Nome completo</label>
-                  <input
-                    required
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Ex: Juliana Martins"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">E-mail</label>
-                  <input
-                    required
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="juliana@gmail.com"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">WhatsApp</label>
-                  <input
-                    required
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+55 11 99999-8888"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowNewForm(false)}
-                    className="w-1/3 rounded-xl border border-slate-200 py-2.5 text-xs font-bold text-slate-700"
-                  >
-                    Voltar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={loadingProvider === 'demo'}
-                    className="brand-btn w-2/3 rounded-xl py-2.5 text-xs font-bold"
-                  >
-                    {loadingProvider === 'demo' ? 'Entrando...' : 'Criar Espaço e Entrar'}
-                  </button>
-                </div>
-              </form>
-            )}
           </div>
         </div>
       )}
