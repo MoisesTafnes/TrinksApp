@@ -1,16 +1,16 @@
-const CACHE_NAME = 'wb-studio-pwa-v6';
+const CACHE_NAME = 'wb-studio-pwa-v7';
 const ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/logo-app.png',
-  '/favicon.png',
-  '/favicon-32.png',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/icon-maskable-192.png',
-  '/icon-maskable-512.png',
-  '/apple-touch-icon.png',
+  '/logo-app-v7.png',
+  '/favicon-v7.png',
+  '/favicon-32-v7.png',
+  '/pwa-icon-192-v7.png',
+  '/pwa-icon-512-v7.png',
+  '/pwa-maskable-192-v7.png',
+  '/pwa-maskable-512-v7.png',
+  '/apple-touch-icon-v7.png',
 ];
 
 self.addEventListener('push', (e) => {
@@ -25,8 +25,8 @@ self.addEventListener('push', (e) => {
   e.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      icon: '/pwa-icon-192-v7.png',
+      badge: '/pwa-icon-192-v7.png',
     })
   );
 });

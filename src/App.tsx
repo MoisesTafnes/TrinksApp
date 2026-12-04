@@ -109,7 +109,7 @@ export default function App() {
     return (
       <div className="login-wrap items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3">
-          <img src="/logo-app.png?v=6" alt="Studio Beleza" className="h-24 w-24 object-contain animate-pulse drop-shadow-xl" />
+          <img src="/logo-app-v7.png" alt="Studio Beleza" className="h-24 w-24 object-contain animate-pulse drop-shadow-xl" />
           <p className="text-xs font-semibold text-[#5B4D40]">Carregando seu espaço...</p>
         </div>
       </div>

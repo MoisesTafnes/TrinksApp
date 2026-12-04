@@ -135,7 +135,7 @@ export function LoginScreen({ clinicName, onAuthenticated, onOpenInstallModal }:
         {/* Ícone exato do aplicativo sem cortes */}
         <div className="relative inline-flex items-center justify-center">
           <img
-            src="/logo-app.png?v=6"
+            src="/logo-app-v7.png"
             alt={clinicName}
             className="h-[108px] w-[108px] object-contain drop-shadow-[0_12px_26px_rgba(20,17,15,0.22)]"
           />
