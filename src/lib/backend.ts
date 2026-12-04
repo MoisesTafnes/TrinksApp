@@ -5,6 +5,8 @@ import {
   type AppointmentPhoto,
   type Category,
   type ClinicSettings,
+  type Product,
+  type ProductOrder,
   type Service,
   type StaffMember,
   type StudioEvent,
@@ -73,6 +75,10 @@ interface LocalStore {
   whatsapp_agent: WhatsAppAgentStatus;
   events: Array<Omit<StudioEvent, 'registered_count' | 'user_registered'>>;
   event_registrations: Array<{ id: number; event_id: number; user_id: string; created_at: string }>;
+  products: Product[];
+  product_orders: Array<
+    Omit<ProductOrder, 'product_name' | 'product_photo' | 'client_name' | 'client_phone'>
+  >;
   nextId: number;
 }
 
@@ -169,6 +175,8 @@ function createInitialLocalStore(): LocalStore {
     },
     events: [],
     event_registrations: [],
+    products: [],
+    product_orders: [],
   };
 }
 
@@ -2022,6 +2030,309 @@ export const backend = {
         created_at: new Date().toISOString(),
       });
     }
+    saveLocalStore(store);
+  },
+
+  // ---------------- PRODUTOS & PEDIDOS ----------------
+  async getProducts(): Promise<Product[]> {
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('products')
+          .select('*')
+          .eq('active', true)
+          .order('id', { ascending: false });
+        if (!error && data) {
+          return data.map((row: any) => ({
+            ...row,
+            photos: Array.isArray(row.photos) ? row.photos.filter(Boolean) : [],
+          })) as Product[];
+        }
+      } catch {
+        // Fallback local se migration_v6.sql ainda não foi executada no Supabase
+      }
+    }
+
+    const store = getLocalStore();
+    return [...(store.products || [])]
+      .filter((p) => p.active)
+      .sort((a, b) => b.id - a.id);
+  },
+
+  async saveProduct(
+    id: number | null,
+    payload: {
+      name: string;
+      category: string;
+      description: string;
+      price_cents: number;
+      stock_qty: number;
+      photos: string[];
+    }
+  ): Promise<void> {
+    const cleanPhotos = payload.photos.map((u) => u.trim()).filter(Boolean);
+    const cleanCategory = payload.category.trim() || 'Skincare';
+    const stockQty = Math.max(0, Math.floor(payload.stock_qty || 0));
+
+    if (isSupabaseConfigured && supabase) {
+      const rowData = {
+        name: payload.name.trim(),
+        category: cleanCategory,
+        description: payload.description.trim(),
+        price_cents: Math.max(0, Math.round(payload.price_cents || 0)),
+        stock_qty: stockQty,
+        photos: cleanPhotos,
+        active: true,
+      };
+      if (id) {
+        const { error } = await supabase.from('products').update(rowData).eq('id', id);
+        if (error) throw new Error(error.message);
+      } else {
+        const { error } = await supabase.from('products').insert(rowData);
+        if (error) throw new Error(error.message);
+      }
+      return;
+    }
+
+    const store = getLocalStore();
+    store.products = store.products || [];
+    if (id) {
+      const idx = store.products.findIndex((p) => p.id === id);
+      if (idx >= 0) {
+        store.products[idx] = {
+          ...store.products[idx],
+          name: payload.name.trim(),
+          category: cleanCategory,
+          description: payload.description.trim(),
+          price_cents: Math.max(0, Math.round(payload.price_cents || 0)),
+          stock_qty: stockQty,
+          photos: cleanPhotos,
+        };
+      }
+    } else {
+      store.products.push({
+        id: ++store.nextId,
+        name: payload.name.trim(),
+        category: cleanCategory,
+        description: payload.description.trim(),
+        price_cents: Math.max(0, Math.round(payload.price_cents || 0)),
+        stock_qty: stockQty,
+        photos: cleanPhotos,
+        active: true,
+        created_at: new Date().toISOString(),
+      });
+    }
+    saveLocalStore(store);
+  },
+
+  async deleteProduct(id: number): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('products').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+
+    const store = getLocalStore();
+    store.products = (store.products || []).filter((p) => p.id !== id);
+    store.product_orders = (store.product_orders || []).filter((o) => o.product_id !== id);
+    saveLocalStore(store);
+  },
+
+  async getProductOrders(user: User): Promise<ProductOrder[]> {
+    if (isSupabaseConfigured && supabase) {
+      try {
+        let query = supabase
+          .from('product_orders')
+          .select(
+            `*,
+             product:products(name, photos),
+             client:profiles!product_orders_client_id_fkey(name, phone)`
+          )
+          .order('id', { ascending: false });
+
+        if (user.role === 'client') {
+          query = query.eq('client_id', user.id);
+        }
+
+        const { data, error } = await query;
+        if (!error && data) {
+          return data.map((row: any) => {
+            const photos = Array.isArray(row.product?.photos) ? row.product.photos : [];
+            return {
+              id: row.id,
+              product_id: row.product_id,
+              product_name: row.product?.name || 'Produto',
+              product_photo: photos[0] || '',
+              client_id: row.client_id,
+              client_name: row.client?.name || 'Cliente',
+              client_phone: row.client?.phone || '',
+              quantity: row.quantity,
+              unit_price_cents: row.unit_price_cents,
+              total_cents: row.total_cents,
+              payment_method: row.payment_method,
+              payment_status: row.payment_status,
+              delivery_mode: row.delivery_mode,
+              notes: row.notes || '',
+              created_at: row.created_at,
+            } as ProductOrder;
+          });
+        }
+      } catch {
+        // Fallback local se migration_v6.sql ainda não foi executada no Supabase
+      }
+    }
+
+    const store = getLocalStore();
+    const list =
+      user.role === 'client'
+        ? (store.product_orders || []).filter((o) => o.client_id === user.id)
+        : store.product_orders || [];
+
+    return [...list]
+      .sort((a, b) => b.id - a.id)
+      .map((o) => {
+        const prod = (store.products || []).find((p) => p.id === o.product_id);
+        const client = store.profiles.find((p) => p.id === o.client_id);
+        return {
+          ...o,
+          product_name: prod?.name || 'Produto',
+          product_photo: prod?.photos?.[0] || '',
+          client_name: client?.name || 'Cliente',
+          client_phone: client?.phone || '',
+        };
+      });
+  },
+
+  async createProductOrder(
+    user: User,
+    payload: {
+      productId: number;
+      quantity: number;
+      paymentMethod: 'pix' | 'card' | 'whatsapp';
+      deliveryMode: 'pickup' | 'delivery';
+      notes?: string;
+    }
+  ): Promise<ProductOrder> {
+    const products = await this.getProducts();
+    const product = products.find((p) => p.id === payload.productId);
+    if (!product) throw new Error('Produto não encontrado.');
+
+    const qty = Math.max(1, Math.floor(payload.quantity || 1));
+    if (product.stock_qty > 0 && qty > product.stock_qty) {
+      throw new Error(`Apenas ${product.stock_qty} unidade(s) em estoque.`);
+    }
+
+    const unitPrice = product.price_cents || 0;
+    const totalCents = unitPrice * qty;
+    const paymentStatus: 'pending' | 'paid' = payload.paymentMethod === 'whatsapp' ? 'pending' : 'paid';
+
+    if (isSupabaseConfigured && supabase) {
+      const { data: created, error } = await supabase
+        .from('product_orders')
+        .insert({
+          product_id: product.id,
+          client_id: user.id,
+          quantity: qty,
+          unit_price_cents: unitPrice,
+          total_cents: totalCents,
+          payment_method: payload.paymentMethod,
+          payment_status: paymentStatus,
+          delivery_mode: payload.deliveryMode,
+          notes: (payload.notes || '').trim(),
+        })
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+
+      if (product.stock_qty > 0) {
+        await supabase
+          .from('products')
+          .update({ stock_qty: Math.max(0, product.stock_qty - qty) })
+          .eq('id', product.id);
+      }
+
+      return {
+        id: created.id,
+        product_id: product.id,
+        product_name: product.name,
+        product_photo: product.photos[0] || '',
+        client_id: user.id,
+        client_name: user.name,
+        client_phone: user.phone || '',
+        quantity: qty,
+        unit_price_cents: unitPrice,
+        total_cents: totalCents,
+        payment_method: payload.paymentMethod,
+        payment_status: paymentStatus,
+        delivery_mode: payload.deliveryMode,
+        notes: (payload.notes || '').trim(),
+        created_at: created.created_at,
+      };
+    }
+
+    const store = getLocalStore();
+    store.products = store.products || [];
+    store.product_orders = store.product_orders || [];
+
+    const prodInStore = store.products.find((p) => p.id === product.id);
+    if (prodInStore && prodInStore.stock_qty > 0) {
+      prodInStore.stock_qty = Math.max(0, prodInStore.stock_qty - qty);
+    }
+
+    const orderId = ++store.nextId;
+    const createdAt = new Date().toISOString();
+    store.product_orders.push({
+      id: orderId,
+      product_id: product.id,
+      client_id: user.id,
+      quantity: qty,
+      unit_price_cents: unitPrice,
+      total_cents: totalCents,
+      payment_method: payload.paymentMethod,
+      payment_status: paymentStatus,
+      delivery_mode: payload.deliveryMode,
+      notes: (payload.notes || '').trim(),
+      created_at: createdAt,
+    });
+    saveLocalStore(store);
+
+    return {
+      id: orderId,
+      product_id: product.id,
+      product_name: product.name,
+      product_photo: product.photos[0] || '',
+      client_id: user.id,
+      client_name: user.name,
+      client_phone: user.phone || '',
+      quantity: qty,
+      unit_price_cents: unitPrice,
+      total_cents: totalCents,
+      payment_method: payload.paymentMethod,
+      payment_status: paymentStatus,
+      delivery_mode: payload.deliveryMode,
+      notes: (payload.notes || '').trim(),
+      created_at: createdAt,
+    };
+  },
+
+  async updateProductOrderStatus(
+    orderId: number,
+    paymentStatus: 'paid' | 'cancelled',
+    paymentMethod?: 'pix' | 'card' | 'whatsapp'
+  ): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const updatePayload: Record<string, any> = { payment_status: paymentStatus };
+      if (paymentMethod) updatePayload.payment_method = paymentMethod;
+      const { error } = await supabase.from('product_orders').update(updatePayload).eq('id', orderId);
+      if (error) throw new Error(error.message);
+      return;
+    }
+
+    const store = getLocalStore();
+    const order = (store.product_orders || []).find((o) => o.id === orderId);
+    if (!order) throw new Error('Pedido não encontrado.');
+    order.payment_status = paymentStatus;
+    if (paymentMethod) order.payment_method = paymentMethod;
     saveLocalStore(store);
   },
 };

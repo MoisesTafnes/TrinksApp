@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, CalendarCheck, CreditCard, Download, LogOut, Sparkles, User as UserIcon } from 'lucide-react';
+import { Calendar, CalendarCheck, CreditCard, Download, LogOut, ShoppingBag, Sparkles, User as UserIcon } from 'lucide-react';
 import { AdminPanel, ProfileAvatarPicker } from './components/AdminPanel';
 import { AppointmentsList } from './components/AppointmentsList';
 import { BookingHome } from './components/BookingHome';
@@ -9,12 +9,13 @@ import { AutoInstallModal, showAppNotification } from './components/InstallPromp
 import { LoginScreen } from './components/LoginScreen';
 import { PaymentsPage } from './components/PaymentsPage';
 import { ProcedurePhotosModal } from './components/ProcedurePhotosModal';
+import { ProductsPage } from './components/ProductsPage';
 import { backend } from './lib/backend';
 import { supabase } from './lib/supabase';
 import { applyThemePalette, loadCachedTheme } from './lib/theme';
-import type { Appointment, Category, ClinicSettings, Service, StaffMember, StudioEvent, User } from './types';
+import type { Appointment, Category, ClinicSettings, Product, ProductOrder, Service, StaffMember, StudioEvent, User } from './types';
 
-type ActiveTab = 'home' | 'appointments' | 'payments' | 'events' | 'profile';
+type ActiveTab = 'home' | 'appointments' | 'products' | 'payments' | 'events' | 'profile';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -28,6 +29,8 @@ export default function App() {
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [events, setEvents] = useState<StudioEvent[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productOrders, setProductOrders] = useState<ProductOrder[]>([]);
 
   const [evalModalAppt, setEvalModalAppt] = useState<Appointment | null>(null);
   const [photosModalAppt, setPhotosModalAppt] = useState<Appointment | null>(null);
@@ -40,35 +43,41 @@ export default function App() {
   }, []);
 
   const loadCatalog = useCallback(async () => {
-    const [cl, cats, svcs, st] = await Promise.all([
+    const [cl, cats, svcs, st, prods] = await Promise.all([
       backend.getClinic(),
       backend.getCategories(),
       backend.getServices(),
       backend.getStaff(),
+      backend.getProducts(),
     ]);
     setClinic(cl);
     applyThemePalette(cl.theme_palette || loadCachedTheme());
     setCategories(cats);
     setServices(svcs);
     setStaff(st);
+    setProducts(prods);
   }, []);
 
   const loadAppointments = useCallback(async (activeUser: User | null) => {
     if (!activeUser) {
       setAppointments([]);
       setEvents([]);
+      setProductOrders([]);
       return;
     }
     try {
-      const [list, evs] = await Promise.all([
+      const [list, evs, orders] = await Promise.all([
         backend.getAppointments(activeUser),
         backend.getEvents(activeUser),
+        backend.getProductOrders(activeUser),
       ]);
       setAppointments(list);
       setEvents(evs);
+      setProductOrders(orders);
     } catch {
       setAppointments([]);
       setEvents([]);
+      setProductOrders([]);
     }
   }, []);
 
@@ -148,6 +157,7 @@ export default function App() {
   const navItems: Array<{ id: ActiveTab; label: string; icon: typeof Calendar }> = [
     { id: 'home', label: 'Agenda', icon: Calendar },
     { id: 'appointments', label: appointmentsLabel, icon: CalendarCheck },
+    { id: 'products', label: 'Produtos', icon: ShoppingBag },
     { id: 'payments', label: 'Pagamentos', icon: CreditCard },
     { id: 'events', label: 'Eventos', icon: Sparkles },
     { id: 'profile', label: 'Perfil', icon: UserIcon },
@@ -159,6 +169,7 @@ export default function App() {
       eyebrow: user.role === 'client' ? 'MINHA AGENDA' : 'PAINEL',
       title: user.role === 'client' ? 'Minhas Agendas' : 'Agendamentos',
     },
+    products: { eyebrow: 'LOJA', title: 'Produtos' },
     payments: { eyebrow: 'FINANCEIRO', title: 'Pagamentos' },
     events: { eyebrow: 'STUDIO', title: 'Eventos' },
     profile: { eyebrow: 'CONTA', title: 'Perfil' },
@@ -234,6 +245,19 @@ export default function App() {
               onRefresh={() => loadAppointments(user)}
               onOpenEvaluationAction={(appt) => setEvalModalAppt(appt)}
               onOpenPhotos={(appt) => setPhotosModalAppt(appt)}
+            />
+          )}
+
+          {activeTab === 'products' && (
+            <ProductsPage
+              user={user}
+              clinic={clinic}
+              products={products}
+              orders={productOrders}
+              onRefresh={async () => {
+                await Promise.all([loadCatalog(), loadAppointments(user)]);
+              }}
+              onUserUpdated={(updated) => setUser(updated)}
             />
           )}
 
@@ -332,11 +356,11 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className="flex flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-bold transition"
+                className="flex flex-col items-center justify-center gap-0.5 py-1 text-[9.5px] font-bold transition"
                 style={{ color: active ? 'var(--brand-primary)' : '#64748B' }}
               >
-                <Icon className="h-5 w-5" />
-                <span className="truncate max-w-full px-1">{item.label}</span>
+                <Icon className="h-[18px] w-[18px]" />
+                <span className="truncate max-w-full px-0.5">{item.label}</span>
               </button>
             );
           })}

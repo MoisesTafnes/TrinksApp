@@ -179,6 +179,36 @@ export interface StudioEvent {
   created_at: string;
 }
 
+export interface Product {
+  id: number;
+  name: string;
+  category: string;
+  description: string;
+  price_cents: number;
+  stock_qty: number;
+  photos: string[];
+  active: boolean;
+  created_at: string;
+}
+
+export interface ProductOrder {
+  id: number;
+  product_id: number;
+  product_name: string;
+  product_photo: string;
+  client_id: string;
+  client_name: string;
+  client_phone: string;
+  quantity: number;
+  unit_price_cents: number;
+  total_cents: number;
+  payment_method: 'pix' | 'card' | 'whatsapp';
+  payment_status: 'pending' | 'paid' | 'cancelled';
+  delivery_mode: 'pickup' | 'delivery';
+  notes: string;
+  created_at: string;
+}
+
 export function formatMoney(cents: number): string {
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
