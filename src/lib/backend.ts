@@ -8,6 +8,7 @@ import {
   type AbandonedSession,
   type Appointment,
   type AppointmentPhoto,
+  type AuditLog,
   type Category,
   type ClinicSettings,
   type Product,
@@ -90,6 +91,7 @@ interface LocalStore {
   product_orders: Array<
     Omit<ProductOrder, 'product_name' | 'product_photo' | 'client_name' | 'client_phone'>
   >;
+  audit_logs: AuditLog[];
   nextId: number;
 }
 
@@ -200,6 +202,7 @@ function createInitialLocalStore(): LocalStore {
     event_registrations: [],
     products: [],
     product_orders: [],
+    audit_logs: [],
   };
 }
 
@@ -444,6 +447,12 @@ export const backend = {
 
     saveLocalStore(store);
     localStorage.setItem(LOCAL_USER_KEY, user.id);
+    await this.logAction(user, {
+      action: 'auth.login',
+      entity_type: 'auth',
+      entity_id: user.id,
+      summary: `Login realizado por ${user.name} (${user.email})`,
+    });
     return user;
   },
 
@@ -537,6 +546,12 @@ export const backend = {
     const store = getLocalStore();
     store.clinic = { ...store.clinic, ...payload };
     saveLocalStore(store);
+    await this.logAction(null, {
+      action: 'clinic.updated',
+      entity_type: 'clinic',
+      entity_id: 1,
+      summary: `Configurações da empresa atualizadas (${Object.keys(payload).join(', ')})`,
+    });
     return store.clinic;
   },
 
@@ -611,10 +626,80 @@ export const backend = {
     return [...getLocalStore().profiles];
   },
 
+  async logAction(
+    actor: Pick<User, 'id' | 'name' | 'email' | 'role'> | null | undefined,
+    entry: {
+      action: string;
+      entity_type: string;
+      entity_id?: string | number | null;
+      summary: string;
+      metadata?: Record<string, any>;
+    }
+  ): Promise<void> {
+    try {
+      const resolvedActor = actor || (await this.getCurrentUser().catch(() => null));
+      const payload = {
+        actor_id: resolvedActor?.id || null,
+        actor_name: resolvedActor?.name || 'Sistema',
+        actor_email: resolvedActor?.email || '',
+        actor_role: resolvedActor?.role || 'client',
+        action: entry.action,
+        entity_type: entry.entity_type,
+        entity_id: entry.entity_id !== undefined && entry.entity_id !== null ? String(entry.entity_id) : null,
+        summary: entry.summary,
+        metadata: entry.metadata || {},
+      };
+
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('audit_logs').insert(payload);
+        return;
+      }
+
+      const store = getLocalStore();
+      store.audit_logs = store.audit_logs || [];
+      store.audit_logs.unshift({
+        id: ++store.nextId,
+        ...payload,
+        created_at: new Date().toISOString(),
+      });
+      if (store.audit_logs.length > 500) {
+        store.audit_logs = store.audit_logs.slice(0, 500);
+      }
+      saveLocalStore(store);
+    } catch {
+      // Nunca interromper o fluxo principal caso a tabela audit_logs ainda não exista
+    }
+  },
+
+  async getAuditLogs(limit = 200): Promise<AuditLog[]> {
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('audit_logs')
+          .select('*')
+          .order('id', { ascending: false })
+          .limit(limit);
+        if (!error && data) {
+          return data as AuditLog[];
+        }
+      } catch {
+        // Fallback local se migration_v9.sql ainda não foi executada
+      }
+    }
+    const store = getLocalStore();
+    return [...(store.audit_logs || [])].slice(0, limit);
+  },
+
   async updateUserRole(userId: string, role: UserRole): Promise<void> {
     if (isSupabaseConfigured && supabase) {
       const { error } = await supabase.from('profiles').update({ role }).eq('id', userId);
       if (error) throw new Error(error.message);
+      await this.logAction(null, {
+        action: 'role.updated',
+        entity_type: 'profile',
+        entity_id: userId,
+        summary: `Perfil ${userId} alterado para ${role}`,
+      });
       return;
     }
     const store = getLocalStore();
@@ -622,6 +707,12 @@ export const backend = {
     if (!row) throw new Error('Conta não encontrada.');
     row.role = role;
     saveLocalStore(store);
+    await this.logAction(null, {
+      action: 'role.updated',
+      entity_type: 'profile',
+      entity_id: userId,
+      summary: `Perfil de ${row.name} alterado para ${role}`,
+    });
   },
 
   async upsertAccountByEmail(payload: {
@@ -1374,6 +1465,13 @@ export const backend = {
       if (appt) Object.assign(appt, update);
       saveLocalStore(store);
     }
+
+    await this.logAction(user, {
+      action: 'appointment.cancelled',
+      entity_type: 'appointment',
+      entity_id: id,
+      summary: `Agendamento #${id} cancelado por ${user.name}${hasDeposit ? ' (crédito de sinal liberado por 24h)' : ''}`,
+    });
 
     return { creditAvailable: hasDeposit, creditCents: hasDeposit ? row.deposit_cents : 0, deadline };
   },

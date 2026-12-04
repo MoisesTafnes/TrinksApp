@@ -240,6 +240,20 @@ export interface ProductOrder {
   created_at: string;
 }
 
+export interface AuditLog {
+  id: number;
+  actor_id: string | null;
+  actor_name: string;
+  actor_email: string;
+  actor_role: UserRole;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  summary: string;
+  metadata: Record<string, any>;
+  created_at: string;
+}
+
 // Regras de negócio: sinal do pagamento prévio e política de cancelamento
 export const DEPOSIT_RATE = 0.3;
 export const CANCEL_MIN_HOURS = 24;

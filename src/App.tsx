@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, CalendarCheck, CreditCard, Download, LogOut, ShoppingBag, Sparkles, User as UserIcon } from 'lucide-react';
+import { Calendar, CalendarCheck, CreditCard, Download, LogOut, ScrollText, ShoppingBag, Sparkles, User as UserIcon } from 'lucide-react';
 import { AdminPanel, ProfileAvatarPicker } from './components/AdminPanel';
 import { AppointmentsList } from './components/AppointmentsList';
 import { BookingHome } from './components/BookingHome';
@@ -7,6 +7,7 @@ import { EvaluationActionModal } from './components/EvaluationActionModal';
 import { EventsPage } from './components/EventsPage';
 import { AutoInstallModal, showAppNotification } from './components/InstallPrompt';
 import { LoginScreen } from './components/LoginScreen';
+import { LogsPage } from './components/LogsPage';
 import { PaymentsPage } from './components/PaymentsPage';
 import { ProcedurePhotosModal } from './components/ProcedurePhotosModal';
 import { ProductsPage } from './components/ProductsPage';
@@ -28,7 +29,7 @@ import {
   type User,
 } from './types';
 
-type ActiveTab = 'home' | 'appointments' | 'products' | 'payments' | 'events' | 'profile';
+type ActiveTab = 'home' | 'appointments' | 'products' | 'payments' | 'events' | 'logs' | 'profile';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -50,6 +51,7 @@ export default function App() {
 
   const [phoneInput, setPhoneInput] = useState('');
   const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneFeedback, setPhoneFeedback] = useState('');
   const [profileMode, setProfileMode] = useState<'super' | 'studio'>('super');
 
   useEffect(() => {
@@ -130,6 +132,8 @@ export default function App() {
     try {
       const updated = await backend.updateUserProfile(user.id, { phone: phoneInput.trim() });
       setUser(updated);
+      setPhoneFeedback('Alterado com sucesso!');
+      setTimeout(() => setPhoneFeedback(''), 4000);
     } finally {
       setSavingPhone(false);
     }
@@ -174,6 +178,7 @@ export default function App() {
     { id: 'products', label: 'Produtos', icon: ShoppingBag },
     { id: 'payments', label: 'Pagamentos', icon: CreditCard },
     { id: 'events', label: 'Eventos', icon: Sparkles },
+    ...(isSuperAdminRole(user.role) ? [{ id: 'logs' as ActiveTab, label: 'Logs', icon: ScrollText }] : []),
     { id: 'profile', label: 'Perfil', icon: UserIcon },
   ];
 
@@ -186,6 +191,7 @@ export default function App() {
     products: { eyebrow: 'LOJA', title: 'Produtos' },
     payments: { eyebrow: 'FINANCEIRO', title: 'Pagamentos' },
     events: { eyebrow: 'STUDIO', title: 'Eventos' },
+    logs: { eyebrow: 'AUDITORIA', title: 'Logs do Sistema' },
     profile: { eyebrow: 'CONTA', title: 'Perfil' },
   };
 
@@ -295,6 +301,8 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'logs' && isSuperAdminRole(user.role) && <LogsPage />}
+
           {activeTab === 'profile' &&
             (isSuperAdminRole(user.role) ? (
               <div className="space-y-4">
@@ -394,6 +402,11 @@ export default function App() {
                         Salvar
                       </button>
                     </div>
+                    {phoneFeedback && (
+                      <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-extrabold text-emerald-800 text-center">
+                        {phoneFeedback}
+                      </p>
+                    )}
                   </form>
 
                   <div className="flex gap-2">
@@ -420,7 +433,10 @@ export default function App() {
             ))}
         </main>
 
-        <nav className="bottom-nav">
+        <nav
+          className="bottom-nav"
+          style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;

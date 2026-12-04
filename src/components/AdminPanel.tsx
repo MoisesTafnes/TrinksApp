@@ -293,6 +293,8 @@ export function AdminPanel({
   const [clLogoUrl, setClLogoUrl] = useState(clinic.logo_url || '');
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [savingIdentity, setSavingIdentity] = useState(false);
+  const [identityFeedback, setIdentityFeedback] = useState('');
+  const [businessWppFeedback, setBusinessWppFeedback] = useState('');
   const [clAddress, setClAddress] = useState(clinic.address);
   const [clMapsUrl, setClMapsUrl] = useState(clinic.google_maps_url);
   const [clWhatsapp, setClWhatsapp] = useState(clinic.provider_whatsapp);
@@ -390,7 +392,9 @@ export function AdminPanel({
         provider_name: clProvider.trim() || clinic.provider_name,
         logo_url: clLogoUrl.trim() || null,
       });
-      notify('Identidade e Nome Fantasia atualizados em todas as páginas!');
+      notify('Alterado com sucesso!');
+      setIdentityFeedback('Alterado com sucesso!');
+      setTimeout(() => setIdentityFeedback(''), 4000);
       await onRefreshAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar identidade da empresa.');
@@ -407,7 +411,9 @@ export function AdminPanel({
       const url = await backend.uploadServicePhoto(file);
       setClLogoUrl(url);
       await backend.updateClinic({ logo_url: url });
-      notify('Logo da empresa atualizada!');
+      notify('Alterado com sucesso!');
+      setIdentityFeedback('Alterado com sucesso!');
+      setTimeout(() => setIdentityFeedback(''), 4000);
       await onRefreshAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao enviar logo.');
@@ -423,7 +429,9 @@ export function AdminPanel({
     setErrorMsg('');
     try {
       await backend.updateClinic({ provider_whatsapp: clWhatsapp.trim() });
-      notify('WhatsApp da empresa salvo com sucesso!');
+      notify('Alterado com sucesso!');
+      setBusinessWppFeedback('Alterado com sucesso!');
+      setTimeout(() => setBusinessWppFeedback(''), 4000);
       await onRefreshAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar WhatsApp da empresa.');
@@ -880,6 +888,11 @@ export function AdminPanel({
                 {savingIdentity ? '...' : 'Salvar'}
               </button>
             </div>
+            {identityFeedback && (
+              <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-extrabold text-emerald-800 text-center">
+                {identityFeedback}
+              </p>
+            )}
           </form>
 
           {/* WhatsApp Oficial da Empresa */}
@@ -913,6 +926,11 @@ export function AdminPanel({
                 {savingBusinessWpp ? '...' : 'Salvar'}
               </button>
             </div>
+            {businessWppFeedback && (
+              <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-extrabold text-emerald-800 text-center">
+                {businessWppFeedback}
+              </p>
+            )}
           </form>
 
           {/* Switch 1: Pagamento prévio obrigatório */}
