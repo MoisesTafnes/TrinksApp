@@ -336,12 +336,67 @@ function createInitialLocalStore(): LocalStore {
       connected_at: null,
       voice_enabled: true,
       voice_name: 'pt-BR-FranciscaNeural',
-      agent_url: 'http://localhost:3005',
+      agent_url: '/wpp-api',
       requested_action: 'none',
       last_error: '',
       updated_at: now,
     },
   };
+}
+
+async function fetchLiveWppStatus(agentUrl?: string): Promise<Partial<WhatsAppAgentStatus> | null> {
+  const candidates = Array.from(
+    new Set([agentUrl?.trim(), '/wpp-api'].filter((v): v is string => Boolean(v)))
+  );
+
+  for (const base of candidates) {
+    const clean = base.replace(/\/$/, '');
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(`${clean}/status`, { signal: controller.signal });
+      clearTimeout(timeout);
+      const ctype = res.headers.get('content-type') || '';
+      if (res.ok && ctype.includes('application/json')) {
+        return (await res.json()) as Partial<WhatsAppAgentStatus>;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return null;
+}
+
+async function callLiveWppEndpoint(
+  path: string,
+  method: 'POST' | 'GET',
+  body?: object,
+  agentUrl?: string
+): Promise<Partial<WhatsAppAgentStatus> | null> {
+  const candidates = Array.from(
+    new Set([agentUrl?.trim(), '/wpp-api'].filter((v): v is string => Boolean(v)))
+  );
+  for (const base of candidates) {
+    const clean = base.replace(/\/$/, '');
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4500);
+      const res = await fetch(`${clean}${path}`, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+        signal: controller.signal,
+      });
+      clearTimeout(timeout);
+      const ctype = res.headers.get('content-type') || '';
+      if (res.ok && ctype.includes('application/json')) {
+        return (await res.json()) as Partial<WhatsAppAgentStatus>;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return null;
 }
 
 function getLocalStore(): LocalStore {
@@ -1474,54 +1529,70 @@ export const backend = {
 
   // ---------------- WPPCONNECT REAL AGENT & AUDIO ----------------
   async getWhatsAppAgentStatus(): Promise<WhatsAppAgentStatus> {
+    let base: WhatsAppAgentStatus = {
+      id: 1,
+      status: 'disconnected',
+      qr_code_base64: null,
+      qr_updated_at: null,
+      connected_phone: '',
+      connected_name: '',
+      connected_at: null,
+      voice_enabled: true,
+      voice_name: 'pt-BR-FranciscaNeural',
+      agent_url: '/wpp-api',
+      requested_action: 'none',
+      last_error: '',
+      updated_at: new Date().toISOString(),
+    };
+
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('whatsapp_agent_status')
         .select('*')
         .eq('id', 1)
         .maybeSingle();
-      if (!error && data) return data as WhatsAppAgentStatus;
-      return {
-        id: 1,
-        status: 'disconnected',
-        qr_code_base64: null,
-        qr_updated_at: null,
-        connected_phone: '',
-        connected_name: '',
-        connected_at: null,
-        voice_enabled: true,
-        voice_name: 'pt-BR-FranciscaNeural',
-        agent_url: '',
-        requested_action: 'none',
-        last_error: error?.message || '',
-        updated_at: new Date().toISOString(),
-      };
+      if (!error && data) {
+        base = data as WhatsAppAgentStatus;
+      } else if (error) {
+        base.last_error = error.message;
+      }
+    } else {
+      const store = getLocalStore();
+      if (!store.whatsapp_agent) {
+        store.whatsapp_agent = createInitialLocalStore().whatsapp_agent;
+        saveLocalStore(store);
+      }
+      base = store.whatsapp_agent;
     }
 
-    const store = getLocalStore();
-    if (!store.whatsapp_agent) {
-      store.whatsapp_agent = createInitialLocalStore().whatsapp_agent;
-      saveLocalStore(store);
-    }
-    if (store.whatsapp_agent.agent_url) {
-      try {
-        const res = await fetch(`${store.whatsapp_agent.agent_url.replace(/\/$/, '')}/status`);
-        if (res.ok) {
-          const live = (await res.json()) as { status?: WhatsAppAgentStatus['status']; qr?: string | null };
-          if (live.status) store.whatsapp_agent.status = live.status;
-          if (live.qr !== undefined) store.whatsapp_agent.qr_code_base64 = live.qr;
-          saveLocalStore(store);
-        }
-      } catch {
-        // WPPConnect agent URL offline
+    // Consulta ao vivo o container WPPConnect (/wpp-api ou agent_url) para garantir QR Code imediato
+    const live = await fetchLiveWppStatus(base.agent_url);
+    if (live) {
+      base = {
+        ...base,
+        status: live.status || base.status,
+        qr_code_base64: live.qr_code_base64 ?? base.qr_code_base64,
+        qr_updated_at: live.qr_updated_at ?? base.qr_updated_at,
+        connected_phone: live.connected_phone ?? base.connected_phone,
+        connected_name: live.connected_name ?? base.connected_name,
+        connected_at: live.connected_at ?? base.connected_at,
+        last_error: live.last_error ?? base.last_error,
+      };
+      if (!isSupabaseConfigured) {
+        const store = getLocalStore();
+        store.whatsapp_agent = base;
+        saveLocalStore(store);
       }
     }
-    return store.whatsapp_agent;
+
+    return base;
   },
 
   async updateWhatsAppAgentConfig(
     patch: Partial<Pick<WhatsAppAgentStatus, 'voice_enabled' | 'voice_name' | 'agent_url'>>
   ): Promise<WhatsAppAgentStatus> {
+    await callLiveWppEndpoint('/config', 'POST', patch, patch.agent_url);
+
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('whatsapp_agent_status')
@@ -1547,21 +1618,14 @@ export const backend = {
     action: 'connect' | 'disconnect' | 'restart',
     directAgentUrl?: string
   ): Promise<WhatsAppAgentStatus> {
-    if (directAgentUrl && directAgentUrl.trim()) {
-      const cleanUrl = directAgentUrl.trim().replace(/\/$/, '');
-      try {
-        await fetch(`${cleanUrl}/${action}`, { method: 'POST' });
-      } catch {
-        // Fallback para fila via Supabase
-      }
-    }
+    const live = await callLiveWppEndpoint(`/${action}`, 'POST', undefined, directAgentUrl);
 
     if (isSupabaseConfigured && supabase) {
-      const nextStatus = action === 'disconnect' ? 'disconnected' : 'starting';
+      const nextStatus = live?.status || (action === 'disconnect' ? 'disconnected' : 'starting');
       const { data, error } = await supabase
         .from('whatsapp_agent_status')
         .update({
-          requested_action: action,
+          requested_action: live ? 'none' : action,
           status: nextStatus,
           ...(action === 'disconnect' ? { qr_code_base64: null, connected_phone: '' } : {}),
           updated_at: new Date().toISOString(),
@@ -1570,15 +1634,16 @@ export const backend = {
         .select('*')
         .single();
       if (error) throw new Error(error.message);
-      return data as WhatsAppAgentStatus;
+      return { ...(data as WhatsAppAgentStatus), ...(live || {}) };
     }
 
     const store = getLocalStore();
     store.whatsapp_agent = {
       ...(store.whatsapp_agent || createInitialLocalStore().whatsapp_agent),
-      requested_action: action,
-      status: action === 'disconnect' ? 'disconnected' : 'starting',
-      ...(action === 'disconnect' ? { qr_code_base64: null, connected_phone: '' } : {}),
+      requested_action: live ? 'none' : action,
+      status: live?.status || (action === 'disconnect' ? 'disconnected' : 'starting'),
+      qr_code_base64: action === 'disconnect' ? null : (live?.qr_code_base64 ?? null),
+      ...(action === 'disconnect' ? { connected_phone: '' } : {}),
       updated_at: new Date().toISOString(),
     };
     saveLocalStore(store);

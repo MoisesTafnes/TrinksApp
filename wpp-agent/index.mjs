@@ -10,20 +10,30 @@ import { synthesizeGestVezVoice } from './tts.mjs';
 const PORT = Number(process.env.PORT || 3005);
 const SESSION_NAME = process.env.WPP_SESSION_NAME || 'wb-studio-beleza';
 const HEADLESS = process.env.WPP_HEADLESS !== 'false';
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const AUTO_START = process.env.AUTO_START_WPP !== 'false';
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim();
+const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 
-if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-  console.error('Erro: configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY no .env do wpp-agent.');
-  process.exit(1);
+const supabase =
+  SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY
+    ? createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    : null;
+
+if (!supabase) {
+  console.warn('[WPP] Iniciando sem SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY (modo standalone Docker ativo para QR Code e Áudio).');
 }
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
 let clientInstance = null;
 let startingSession = false;
 let currentStatus = 'disconnected';
 let currentQr = null;
+let qrUpdatedAt = null;
+let connectedPhone = '';
+let connectedName = '';
+let connectedAt = null;
+let voiceEnabled = true;
+let voiceName = process.env.WPP_VOICE_NAME || 'pt-BR-FranciscaNeural';
+let lastError = '';
 let processingQueue = false;
 
 function normalizeQr(base64Qr) {
@@ -34,7 +44,7 @@ function normalizeQr(base64Qr) {
   if (typeof base64Qr !== 'string') return null;
   const qr = base64Qr.trim();
   if (qr.startsWith('data:image')) return qr;
-  if (qr.length > 500 && /^[A-Za-z0-9+/=]+$/.test(qr)) return `data:image/png;base64,${qr}`;
+  if (qr.length > 300 && /^[A-Za-z0-9+/=]+$/.test(qr)) return `data:image/png;base64,${qr}`;
   return null;
 }
 
@@ -55,24 +65,50 @@ function isConfirmationText(text) {
   return /\b(confirmar|confirmo|confirmado|sim|ok|vou sim|estarei la|combinado)\b/.test(norm);
 }
 
+function buildStatusPayload() {
+  return {
+    id: 1,
+    status: currentStatus,
+    qr_code_base64: currentQr,
+    qr_updated_at: qrUpdatedAt,
+    connected_phone: connectedPhone,
+    connected_name: connectedName,
+    connected_at: connectedAt,
+    voice_enabled: voiceEnabled,
+    voice_name: voiceName,
+    agent_url: '/wpp-api',
+    requested_action: 'none',
+    last_error: lastError,
+    updated_at: new Date().toISOString(),
+  };
+}
+
 async function getAgentSettings() {
+  if (!supabase) {
+    return { voice_enabled: voiceEnabled, voice_name: voiceName };
+  }
   const { data } = await supabase.from('whatsapp_agent_status').select('*').eq('id', 1).maybeSingle();
-  return (
-    data || {
-      voice_enabled: true,
-      voice_name: process.env.WPP_VOICE_NAME || 'pt-BR-FranciscaNeural',
-    }
-  );
+  if (data) {
+    voiceEnabled = Boolean(data.voice_enabled);
+    voiceName = data.voice_name || voiceName;
+  }
+  return { voice_enabled: voiceEnabled, voice_name: voiceName };
 }
 
 async function updateAgentStatus(patch) {
-  await supabase
-    .from('whatsapp_agent_status')
-    .update({ ...patch, updated_at: new Date().toISOString() })
-    .eq('id', 1);
+  if (!supabase) return;
+  try {
+    await supabase
+      .from('whatsapp_agent_status')
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq('id', 1);
+  } catch {
+    // ignore
+  }
 }
 
 async function uploadVoiceAudioToStorage(buffer, tag) {
+  if (!supabase) return null;
   try {
     const filePath = `audio/${tag}-${Date.now()}.mp3`;
     const { error } = await supabase.storage
@@ -97,17 +133,14 @@ async function sendTextAndOptionalVoice(chatId, text, tag = 'msg') {
   let sentAsAudio = false;
 
   if (settings.voice_enabled) {
-    const audio = await synthesizeGestVezVoice(
-      text,
-      settings.voice_name || process.env.WPP_VOICE_NAME || 'pt-BR-FranciscaNeural'
-    );
+    const audio = await synthesizeGestVezVoice(text, settings.voice_name || 'pt-BR-FranciscaNeural');
     if (audio) {
       try {
         await clientInstance.sendPttFromBase64(chatId, audio.base64DataUrl, `audio-${tag}.mp3`);
         sentAsAudio = true;
         audioUrl = await uploadVoiceAudioToStorage(audio.buffer, tag);
       } catch (err) {
-        console.warn('Falha ao enviar áudio PTT via WPPConnect:', err?.message || err);
+        console.warn('[WPP] Falha ao enviar áudio PTT:', err?.message || err);
       }
     }
   }
@@ -116,21 +149,33 @@ async function sendTextAndOptionalVoice(chatId, text, tag = 'msg') {
 }
 
 async function generateAiReply(clientName, incomingText) {
-  const { data: clinic } = await supabase.from('clinic_settings').select('*').eq('id', 1).maybeSingle();
-  const { data: services } = await supabase
-    .from('services')
-    .select('name, price_cents, duration_minutes, is_evaluation')
-    .eq('active', true)
-    .order('id', { ascending: true });
+  let clinic = {
+    name: 'WB — Studio Beleza Walkiane Buàrque',
+    address: 'Av. Paulista, 1578 - Bela Vista, São Paulo - SP',
+    google_maps_url:
+      'https://www.google.com/maps/search/?api=1&query=Av.+Paulista,+1578+-+Bela+Vista,+Sao+Paulo+-+SP',
+  };
+  let catalogText = '';
 
-  const catalogText = (services || [])
-    .map((s) => {
-      const price = s.is_evaluation
-        ? 'Gratuito (Avaliação Presencial)'
-        : (s.price_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-      return `- ${s.name}: ${price} (${s.duration_minutes} min)`;
-    })
-    .join('\n');
+  if (supabase) {
+    const { data: cl } = await supabase.from('clinic_settings').select('*').eq('id', 1).maybeSingle();
+    if (cl) clinic = cl;
+
+    const { data: services } = await supabase
+      .from('services')
+      .select('name, price_cents, duration_minutes, is_evaluation')
+      .eq('active', true)
+      .order('id', { ascending: true });
+
+    catalogText = (services || [])
+      .map((s) => {
+        const price = s.is_evaluation
+          ? 'Gratuito (Avaliação Presencial)'
+          : (s.price_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        return `- ${s.name}: ${price} (${s.duration_minutes} min)`;
+      })
+      .join('\n');
+  }
 
   if (process.env.GEMINI_API_KEY) {
     try {
@@ -144,11 +189,10 @@ async function generateAiReply(clientName, incomingText) {
               {
                 parts: [
                   {
-                    text: `Você é a assistente virtual de WhatsApp da clínica ${clinic?.name || 'WB Studio Beleza'}. Responda em português do Brasil de forma breve, acolhedora e clara (para também ser falada em áudio) ao cliente ${clientName}.
-Endereço: ${clinic?.address || ''}
-Google Maps: ${clinic?.google_maps_url || ''}
-Serviços:
-${catalogText}
+                    text: `Você é a assistente virtual de WhatsApp da clínica ${clinic.name}. Responda em português do Brasil de forma breve, acolhedora e clara (para também ser falada em áudio) ao cliente ${clientName}.
+Endereço: ${clinic.address}
+Google Maps: ${clinic.google_maps_url}
+${catalogText ? `Serviços:\n${catalogText}` : ''}
 
 Mensagem do cliente: "${incomingText}"`,
                   },
@@ -164,19 +208,21 @@ Mensagem do cliente: "${incomingText}"`,
         if (reply) return reply;
       }
     } catch {
-      // Fallback determinístico abaixo
+      // fallback abaixo
     }
   }
 
   const lower = incomingText.toLowerCase();
   const first = clientName.split(' ')[0];
   if (lower.includes('endereco') || lower.includes('endereço') || lower.includes('onde') || lower.includes('mapa')) {
-    return `Olá ${first}! Nosso estúdio fica em ${clinic?.address}. Link do Google Maps: ${clinic?.google_maps_url}`;
+    return `Olá ${first}! Nosso estúdio fica em ${clinic.address}. Link do Google Maps: ${clinic.google_maps_url}`;
   }
   if (lower.includes('preco') || lower.includes('preço') || lower.includes('valor') || lower.includes('servi')) {
-    return `Olá ${first}! Aqui estão nossos principais atendimentos:\n${catalogText}\n\nVocê pode agendar pelo nosso aplicativo ou marcar uma Avaliação Presencial gratuita!`;
+    return catalogText
+      ? `Olá ${first}! Aqui estão nossos principais atendimentos:\n${catalogText}\n\nVocê pode agendar pelo nosso aplicativo ou marcar uma Avaliação Presencial gratuita!`
+      : `Olá ${first}! Você pode conferir todos os nossos serviços, preços e agendar direto pelo nosso aplicativo.`;
   }
-  return `Oi ${first}! Aqui é a assistente do ${clinic?.name || 'Studio Beleza WB'}. Como posso te ajudar hoje com sua agenda ou avaliação presencial?`;
+  return `Oi ${first}! Aqui é a assistente do ${clinic.name}. Como posso te ajudar hoje com sua agenda ou avaliação presencial?`;
 }
 
 async function handleIncomingWppMessage(msg) {
@@ -185,86 +231,95 @@ async function handleIncomingWppMessage(msg) {
   if (!text) return;
 
   const senderDigits = String(msg.from || '').replace(/\D/g, '');
-  const { data: clients } = await supabase.from('profiles').select('id, name, phone');
-  const matched = (clients || []).find((c) => {
-    const p = String(c.phone || '').replace(/\D/g, '');
-    return p.length >= 8 && (senderDigits.endsWith(p.slice(-8)) || p.endsWith(senderDigits.slice(-8)));
-  });
+  let matched = null;
+
+  if (supabase) {
+    const { data: clients } = await supabase.from('profiles').select('id, name, phone');
+    matched =
+      (clients || []).find((c) => {
+        const p = String(c.phone || '').replace(/\D/g, '');
+        return p.length >= 8 && (senderDigits.endsWith(p.slice(-8)) || p.endsWith(senderDigits.slice(-8)));
+      }) || null;
+  }
 
   const clientName = matched?.name || msg.notifyName || msg.sender?.pushname || 'Cliente';
   const clientPhone = matched?.phone || senderDigits;
 
-  await supabase.from('whatsapp_messages').insert({
-    recipient_role: 'client',
-    recipient_phone: clientPhone,
-    recipient_name: clientName,
-    user_id: matched?.id || null,
-    direction: 'inbound',
-    kind: 'confirmation_reply',
-    body: text,
-    delivery_status: 'received',
-  });
+  if (supabase) {
+    await supabase.from('whatsapp_messages').insert({
+      recipient_role: 'client',
+      recipient_phone: clientPhone,
+      recipient_name: clientName,
+      user_id: matched?.id || null,
+      direction: 'inbound',
+      kind: 'confirmation_reply',
+      body: text,
+      delivery_status: 'received',
+    });
 
-  if (matched && isConfirmationText(text)) {
-    const { data: pending } = await supabase
-      .from('appointments')
-      .select('id, date, start_time, end_time, services(name)')
-      .eq('client_id', matched.id)
-      .eq('status', 'pending_confirmation')
-      .order('date', { ascending: true })
-      .order('start_time', { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-    if (pending) {
-      await supabase
+    if (matched && isConfirmationText(text)) {
+      const { data: pending } = await supabase
         .from('appointments')
-        .update({
-          status: 'confirmed',
-          confirmed_via_whatsapp: true,
-          confirmed_at: new Date().toISOString(),
-        })
-        .eq('id', pending.id);
+        .select('id, date, start_time, end_time, services(name)')
+        .eq('client_id', matched.id)
+        .eq('status', 'pending_confirmation')
+        .order('date', { ascending: true })
+        .order('start_time', { ascending: true })
+        .limit(1)
+        .maybeSingle();
 
-      const ackText = `Presença confirmada! Obrigado, ${clientName.split(' ')[0]}! Seu atendimento de ${pending.services?.name || 'procedimento'} no dia ${pending.date}, das ${pending.start_time} às ${pending.end_time}, já está confirmado no sistema. Enviaremos um lembrete duas horas antes.`;
-      const { audioUrl, sentAsAudio } = await sendTextAndOptionalVoice(msg.from, ackText, `ack-${pending.id}`);
+      if (pending) {
+        await supabase
+          .from('appointments')
+          .update({
+            status: 'confirmed',
+            confirmed_via_whatsapp: true,
+            confirmed_at: new Date().toISOString(),
+          })
+          .eq('id', pending.id);
 
-      await supabase.from('whatsapp_messages').insert({
-        recipient_role: 'client',
-        recipient_phone: clientPhone,
-        recipient_name: clientName,
-        user_id: matched.id,
-        appointment_id: pending.id,
-        direction: 'outbound',
-        kind: 'confirmation_ack',
-        body: ackText,
-        delivery_status: 'sent',
-        audio_url: audioUrl,
-        sent_as_audio: sentAsAudio,
-      });
-      return;
+        const ackText = `Presença confirmada! Obrigado, ${clientName.split(' ')[0]}! Seu atendimento de ${pending.services?.name || 'procedimento'} no dia ${pending.date}, das ${pending.start_time} às ${pending.end_time}, já está confirmado no sistema. Enviaremos um lembrete duas horas antes.`;
+        const { audioUrl, sentAsAudio } = await sendTextAndOptionalVoice(msg.from, ackText, `ack-${pending.id}`);
+
+        await supabase.from('whatsapp_messages').insert({
+          recipient_role: 'client',
+          recipient_phone: clientPhone,
+          recipient_name: clientName,
+          user_id: matched.id,
+          appointment_id: pending.id,
+          direction: 'outbound',
+          kind: 'confirmation_ack',
+          body: ackText,
+          delivery_status: 'sent',
+          audio_url: audioUrl,
+          sent_as_audio: sentAsAudio,
+        });
+        return;
+      }
     }
   }
 
   const aiReply = await generateAiReply(clientName, text);
   const { audioUrl, sentAsAudio } = await sendTextAndOptionalVoice(msg.from, aiReply, 'ai');
 
-  await supabase.from('whatsapp_messages').insert({
-    recipient_role: 'client',
-    recipient_phone: clientPhone,
-    recipient_name: clientName,
-    user_id: matched?.id || null,
-    direction: 'outbound',
-    kind: 'ai_chat',
-    body: aiReply,
-    delivery_status: 'sent',
-    audio_url: audioUrl,
-    sent_as_audio: sentAsAudio,
-  });
+  if (supabase) {
+    await supabase.from('whatsapp_messages').insert({
+      recipient_role: 'client',
+      recipient_phone: clientPhone,
+      recipient_name: clientName,
+      user_id: matched?.id || null,
+      direction: 'outbound',
+      kind: 'ai_chat',
+      body: aiReply,
+      delivery_status: 'sent',
+      audio_url: audioUrl,
+      sent_as_audio: sentAsAudio,
+    });
+  }
 }
 
 async function processOutboundQueue() {
-  if (processingQueue || !clientInstance || currentStatus !== 'connected') return;
+  if (!supabase || processingQueue || !clientInstance || currentStatus !== 'connected') return;
   processingQueue = true;
   try {
     const { data: queued } = await supabase
@@ -278,10 +333,7 @@ async function processOutboundQueue() {
     for (const item of queued || []) {
       const chatId = formatChatId(item.recipient_phone);
       if (!chatId) {
-        await supabase
-          .from('whatsapp_messages')
-          .update({ delivery_status: 'failed' })
-          .eq('id', item.id);
+        await supabase.from('whatsapp_messages').update({ delivery_status: 'failed' }).eq('id', item.id);
         continue;
       }
 
@@ -292,10 +344,7 @@ async function processOutboundQueue() {
 
         const settings = await getAgentSettings();
         if (item.recipient_role === 'client' && settings.voice_enabled) {
-          const audio = await synthesizeGestVezVoice(
-            item.body,
-            settings.voice_name || process.env.WPP_VOICE_NAME || 'pt-BR-FranciscaNeural'
-          );
+          const audio = await synthesizeGestVezVoice(item.body, settings.voice_name || 'pt-BR-FranciscaNeural');
           if (audio) {
             await clientInstance.sendPttFromBase64(chatId, audio.base64DataUrl, `msg-${item.id}.mp3`);
             sentAsAudio = true;
@@ -305,18 +354,11 @@ async function processOutboundQueue() {
 
         await supabase
           .from('whatsapp_messages')
-          .update({
-            delivery_status: 'sent',
-            audio_url: audioUrl,
-            sent_as_audio: sentAsAudio,
-          })
+          .update({ delivery_status: 'sent', audio_url: audioUrl, sent_as_audio: sentAsAudio })
           .eq('id', item.id);
       } catch (err) {
-        console.error(`Erro ao enviar msg #${item.id}:`, err?.message || err);
-        await supabase
-          .from('whatsapp_messages')
-          .update({ delivery_status: 'failed' })
-          .eq('id', item.id);
+        console.error(`[WPP] Erro ao enviar msg #${item.id}:`, err?.message || err);
+        await supabase.from('whatsapp_messages').update({ delivery_status: 'failed' }).eq('id', item.id);
       }
     }
   } finally {
@@ -325,13 +367,12 @@ async function processOutboundQueue() {
 }
 
 async function runAutomationsTick() {
-  if (currentStatus !== 'connected') return;
+  if (!supabase || currentStatus !== 'connected') return;
   const { data: clinic } = await supabase.from('clinic_settings').select('*').eq('id', 1).maybeSingle();
   const now = new Date();
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const nowMin = now.getHours() * 60 + now.getMinutes();
 
-  // 1. Lembrete 2 horas antes
   const { data: appts } = await supabase
     .from('appointments')
     .select('id, client_id, date, start_time, end_time, profiles!appointments_client_id_fkey(name, phone), services(name)')
@@ -360,7 +401,6 @@ async function runAutomationsTick() {
     }
   }
 
-  // 2. Follow-up IA 3 dias para quem acessou e não agendou
   const { data: sessions } = await supabase
     .from('abandoned_sessions')
     .select('*, profiles(name, phone)')
@@ -430,6 +470,8 @@ async function startWppSession(resetTokens = false) {
   startingSession = true;
   currentStatus = 'starting';
   currentQr = null;
+  lastError = '';
+
   await updateAgentStatus({
     status: 'starting',
     qr_code_base64: null,
@@ -447,44 +489,69 @@ async function startWppSession(resetTokens = false) {
       clientInstance = null;
     }
 
+    const tokenRoot = path.join(process.cwd(), 'tokens');
+    fs.mkdirSync(tokenRoot, { recursive: true });
+
     if (resetTokens) {
-      const tokenDir = path.join(process.cwd(), 'tokens', SESSION_NAME);
+      const tokenDir = path.join(tokenRoot, SESSION_NAME);
       if (fs.existsSync(tokenDir)) {
         fs.rmSync(tokenDir, { recursive: true, force: true });
       }
     }
 
+    const puppeteerOptions = {
+      headless: HEADLESS,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--no-zygote',
+      ],
+    };
+    if (process.env.PUPPETEER_EXECUTABLE_PATH) {
+      puppeteerOptions.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
+    }
+
+    console.log(`[WPP] Iniciando sessão "${SESSION_NAME}" (headless=${HEADLESS}, exec=${puppeteerOptions.executablePath || 'bundled'})`);
+
     const client = await wppconnect.create({
       session: SESSION_NAME,
+      folderNameToken: tokenRoot,
       headless: HEADLESS,
       logQR: true,
       autoClose: 0,
       disableWelcome: true,
       updatesLog: false,
-      puppeteerOptions: {
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-      },
-      catchQR: async (base64Qr) => {
+      puppeteerOptions,
+      catchQR: async (base64Qr, _asciiQR, attempts) => {
         const normalized = normalizeQr(base64Qr);
         if (normalized) {
           currentQr = normalized;
           currentStatus = 'qr_ready';
+          qrUpdatedAt = new Date().toISOString();
+          lastError = '';
+          console.log(`[WPP] QR Code gerado (tentativa ${attempts})`);
           await updateAgentStatus({
             status: 'qr_ready',
             qr_code_base64: normalized,
-            qr_updated_at: new Date().toISOString(),
+            qr_updated_at: qrUpdatedAt,
+            last_error: '',
           });
         }
       },
       statusFind: async (statusSession) => {
         const raw = String(statusSession || '').toLowerCase();
+        console.log(`[WPP] statusFind: ${statusSession}`);
         if (['islogged', 'inchat', 'qrreadsuccess', 'chatsavailable'].some((k) => raw.includes(k))) {
           currentStatus = 'connected';
           currentQr = null;
+          connectedAt = connectedAt || new Date().toISOString();
+          lastError = '';
           await updateAgentStatus({
             status: 'connected',
             qr_code_base64: null,
-            connected_at: new Date().toISOString(),
+            connected_at: connectedAt,
             last_error: '',
           });
         } else if (['notlogged', 'browserclose', 'desconnectedmobile', 'autoclosecalled'].some((k) => raw.includes(k))) {
@@ -497,9 +564,8 @@ async function startWppSession(resetTokens = false) {
     clientInstance = client;
     currentStatus = 'connected';
     currentQr = null;
+    connectedAt = new Date().toISOString();
 
-    let connectedPhone = '';
-    let connectedName = '';
     try {
       const host = await client.getHostDevice();
       connectedPhone = host?.id?.user || host?.wid?.user || '';
@@ -513,28 +579,27 @@ async function startWppSession(resetTokens = false) {
       qr_code_base64: null,
       connected_phone: connectedPhone,
       connected_name: connectedName,
-      connected_at: new Date().toISOString(),
+      connected_at: connectedAt,
       last_error: '',
     });
 
     client.onMessage((message) => {
-      handleIncomingWppMessage(message).catch((err) => console.error('Erro onMessage:', err));
+      handleIncomingWppMessage(message).catch((err) => console.error('[WPP] Erro onMessage:', err));
     });
 
     client.onStateChange(async (state) => {
       const s = String(state || '').toLowerCase();
       if (s.includes('conflict') || s.includes('unpaired') || s.includes('unlaunched')) {
         currentStatus = 'disconnected';
-        await updateAgentStatus({ status: 'disconnected', last_error: `Estado WhatsApp: ${state}` });
+        lastError = `Estado WhatsApp: ${state}`;
+        await updateAgentStatus({ status: 'disconnected', last_error: lastError });
       }
     });
   } catch (err) {
-    console.error('Erro ao iniciar WPPConnect:', err);
+    console.error('[WPP] Erro ao iniciar WPPConnect:', err);
     currentStatus = 'disconnected';
-    await updateAgentStatus({
-      status: 'disconnected',
-      last_error: err?.message || 'Falha ao iniciar o WPPConnect.',
-    });
+    lastError = err?.message || 'Falha ao iniciar o WPPConnect.';
+    await updateAgentStatus({ status: 'disconnected', last_error: lastError });
   } finally {
     startingSession = false;
   }
@@ -558,6 +623,9 @@ async function disconnectWppSession() {
   } finally {
     currentStatus = 'disconnected';
     currentQr = null;
+    connectedPhone = '';
+    connectedName = '';
+    connectedAt = null;
     await updateAgentStatus({
       status: 'disconnected',
       qr_code_base64: null,
@@ -569,11 +637,17 @@ async function disconnectWppSession() {
 }
 
 async function pollAdminCommands() {
+  if (!supabase) return;
   const { data } = await supabase
     .from('whatsapp_agent_status')
-    .select('requested_action')
+    .select('requested_action, voice_enabled, voice_name')
     .eq('id', 1)
     .maybeSingle();
+
+  if (data) {
+    voiceEnabled = Boolean(data.voice_enabled);
+    voiceName = data.voice_name || voiceName;
+  }
 
   const action = data?.requested_action;
   if (!action || action === 'none') return;
@@ -592,30 +666,45 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-app.get('/status', async (_req, res) => {
-  const { data } = await supabase.from('whatsapp_agent_status').select('*').eq('id', 1).maybeSingle();
-  res.json({ status: currentStatus, qr: currentQr, db: data });
+app.get('/status', (_req, res) => {
+  res.json(buildStatusPayload());
 });
 
-app.post('/connect', async (_req, res) => {
+app.get('/qr', (_req, res) => {
+  res.json({
+    status: currentStatus,
+    qr_code_base64: currentQr,
+    qr_updated_at: qrUpdatedAt,
+    last_error: lastError,
+  });
+});
+
+app.post('/config', async (req, res) => {
+  const { voice_enabled, voice_name } = req.body || {};
+  if (typeof voice_enabled === 'boolean') voiceEnabled = voice_enabled;
+  if (typeof voice_name === 'string' && voice_name.trim()) voiceName = voice_name.trim();
+  await updateAgentStatus({ voice_enabled: voiceEnabled, voice_name: voiceName });
+  res.json(buildStatusPayload());
+});
+
+app.post('/connect', (_req, res) => {
   startWppSession(false);
-  res.json({ ok: true, message: 'Iniciando WPPConnect e gerando QR Code...' });
+  res.json({ ok: true, ...buildStatusPayload() });
 });
 
-app.post('/restart', async (_req, res) => {
+app.post('/restart', (_req, res) => {
   startWppSession(true);
-  res.json({ ok: true, message: 'Reiniciando sessão para gerar novo QR Code...' });
+  res.json({ ok: true, ...buildStatusPayload() });
 });
 
 app.post('/disconnect', async (_req, res) => {
   await disconnectWppSession();
-  res.json({ ok: true });
+  res.json({ ok: true, ...buildStatusPayload() });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`WB Studio WPPConnect Agent rodando na porta ${PORT}`);
-  // Se já existir sessão salva em tokens/, reconecta automaticamente
-  if (fs.existsSync(path.join(process.cwd(), 'tokens', SESSION_NAME))) {
+  if (AUTO_START || fs.existsSync(path.join(process.cwd(), 'tokens', SESSION_NAME))) {
     startWppSession(false);
   }
 });

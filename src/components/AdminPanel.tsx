@@ -470,7 +470,7 @@ export function AdminPanel({
             )}
 
             {/* Área do QR Code ao vivo */}
-            {wppStatus?.status === 'qr_ready' && wppStatus.qr_code_base64 ? (
+            {wppStatus?.qr_code_base64 ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col items-center text-center space-y-3">
                 <img
                   src={wppStatus.qr_code_base64}
@@ -488,8 +488,8 @@ export function AdminPanel({
               <div className="rounded-2xl border border-dashed p-6 flex flex-col items-center text-center gap-2">
                 <Loader2 className="h-7 w-7 animate-spin" style={{ color: 'var(--brand-primary)' }} />
                 <p className="text-xs font-bold">Iniciando navegador WPPConnect e gerando QR Code...</p>
-                <p className="text-[11px] opacity-65">
-                  Certifique-se de que o serviço `wpp-agent` esteja rodando.
+                <p className="text-[11px] opacity-70">
+                  Aguarde alguns segundos. Se não aparecer, verifique se o container `wb-wppconnect` está ativo (`docker compose up -d --build`).
                 </p>
               </div>
             ) : wppStatus?.status === 'connected' ? (
@@ -574,7 +574,7 @@ export function AdminPanel({
               <input
                 value={agentUrlInput}
                 onChange={(e) => setAgentUrlInput(e.target.value)}
-                placeholder="http://localhost:3005 ou https://wpp.seudominio.com"
+                placeholder="/wpp-api (padrão Docker) ou http://localhost:3005"
                 className="flex-1 rounded-xl border px-3 py-2 text-xs"
                 style={{ borderColor: 'var(--border)' }}
               />
