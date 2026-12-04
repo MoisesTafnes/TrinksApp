@@ -155,6 +155,17 @@ insert into public.whatsapp_agent_status (id, status, voice_enabled, voice_name)
 values (1, 'disconnected', true, 'pt-BR-FranciscaNeural')
 on conflict (id) do nothing;
 
+-- 11. Base de Conhecimento Categorizada da IA (wb-ai-agent)
+create table if not exists public.ai_knowledge_base (
+  id bigserial primary key,
+  category text not null,
+  title text not null,
+  content text not null,
+  keywords text not null default '',
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
 -- Funções auxiliares de permissão (evitam recursão em RLS)
 create or replace function public.current_user_role()
 returns text
@@ -260,6 +271,7 @@ alter table public.appointment_photos enable row level security;
 alter table public.abandoned_sessions enable row level security;
 alter table public.whatsapp_messages enable row level security;
 alter table public.whatsapp_agent_status enable row level security;
+alter table public.ai_knowledge_base enable row level security;
 
 -- Políticas RLS
 drop policy if exists "clinic_read_all" on public.clinic_settings;
@@ -335,6 +347,13 @@ create policy "wpp_status_read_auth" on public.whatsapp_agent_status
   for select using (auth.uid() is not null);
 drop policy if exists "wpp_status_admin_write" on public.whatsapp_agent_status;
 create policy "wpp_status_admin_write" on public.whatsapp_agent_status
+  for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "ai_kb_read_auth" on public.ai_knowledge_base;
+create policy "ai_kb_read_auth" on public.ai_knowledge_base
+  for select using (auth.uid() is not null);
+drop policy if exists "ai_kb_admin_write" on public.ai_knowledge_base;
+create policy "ai_kb_admin_write" on public.ai_knowledge_base
   for all using (public.is_admin()) with check (public.is_admin());
 
 -- Storage Bucket para fotos Antes/Depois

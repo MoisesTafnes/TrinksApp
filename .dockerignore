@@ -4,5 +4,6 @@ dist
 .env
 .env.local
 wpp-agent
+ai-agent
 data
 uploads

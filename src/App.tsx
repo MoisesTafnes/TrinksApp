@@ -4,7 +4,7 @@ import { AdminPanel } from './components/AdminPanel';
 import { AppointmentsList } from './components/AppointmentsList';
 import { BookingHome } from './components/BookingHome';
 import { EvaluationActionModal } from './components/EvaluationActionModal';
-import { AutoInstallModal, InstallHeaderButton } from './components/InstallPrompt';
+import { AutoInstallModal, showAppNotification } from './components/InstallPrompt';
 import { LoginScreen } from './components/LoginScreen';
 import { ProcedurePhotosModal } from './components/ProcedurePhotosModal';
 import { WhatsAppAgentPanel } from './components/WhatsAppAgentPanel';
@@ -19,7 +19,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
-  const [adminSubTab, setAdminSubTab] = useState<'palette' | 'whatsapp'>('palette');
+  const [adminSubTab, setAdminSubTab] = useState<'palette' | 'whatsapp' | 'ai'>('palette');
   const [forceInstallModal, setForceInstallModal] = useState(false);
 
   const [clinic, setClinic] = useState<ClinicSettings | null>(null);
@@ -109,7 +109,7 @@ export default function App() {
     return (
       <div className="login-wrap items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3">
-          <img src="/icon-192.png" alt="Studio Beleza" className="h-16 w-16 rounded-2xl animate-pulse" />
+          <img src="/logo-app.png" alt="Studio Beleza" className="h-20 w-20 object-contain animate-pulse drop-shadow-xl" />
           <p className="text-xs font-semibold text-white/80">Carregando seu espaço...</p>
         </div>
       </div>
@@ -148,34 +148,17 @@ export default function App() {
   return (
     <>
       <div className="app-shell">
-        {/* Header estilo NTWM */}
+        {/* Header limpo estilo NTWM (sem botões extras à direita) */}
         <header className="ntwm-header">
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <img src="/icon-192.png" alt={clinic.name} className="h-9 w-9 rounded-xl shrink-0 border border-white/20" />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-white leading-tight">{clinic.name}</p>
-                <p className="truncate text-[11px] text-white/80">
-                  {user.role === 'client' ? `Espaço de ${user.name.split(' ')[0]}` : `${user.name} (${user.role})`}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <InstallHeaderButton onClick={() => setForceInstallModal(true)} />
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
-                title="Sair da conta"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-              </button>
+          <div className="flex items-center gap-3 min-w-0">
+            <img src="/logo-app.png" alt={clinic.name} className="h-10 w-10 shrink-0 object-contain drop-shadow-md" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-white leading-tight">{clinic.name}</p>
+              <p className="truncate text-[11px] text-white/80">{user.name}</p>
             </div>
           </div>
         </header>
 
-        {/* Conteúdo Principal */}
         <main className="flex-1 px-4 py-4 space-y-4">
           {user.role === 'client' && !user.phone && (
             <form
@@ -213,6 +196,10 @@ export default function App() {
               services={services}
               onBookingCreated={async () => {
                 await loadAppointments(user);
+                showAppNotification(
+                  clinic.name,
+                  'Agendamento registrado! Você receberá confirmação e lembrete no WhatsApp.'
+                );
               }}
               onOpenWhatsApp={() => setActiveTab('whatsapp')}
               onOpenInstallModal={() => setForceInstallModal(true)}
@@ -251,6 +238,7 @@ export default function App() {
                 initialSubTab={adminSubTab}
                 onRefreshAll={loadCatalog}
                 onOpenWhatsApp={() => setActiveTab('whatsapp')}
+                onLogout={handleLogout}
               />
             ) : (
               <div className="space-y-4">
@@ -266,7 +254,11 @@ export default function App() {
                     </div>
                   </div>
 
-                  <form onSubmit={handleSavePhone} className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+                  <form
+                    onSubmit={handleSavePhone}
+                    className="space-y-2 pt-2 border-t"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
                     <label className="block text-xs font-bold opacity-75">Seu WhatsApp para avisos</label>
                     <div className="flex gap-2">
                       <input
@@ -307,7 +299,6 @@ export default function App() {
             ))}
         </main>
 
-        {/* Bottom Navigation fixa estilo NTWM */}
         <nav className="bottom-nav">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -328,7 +319,6 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Prompt automático de instalação logo ao abrir a página */}
       <AutoInstallModal
         clinicName={clinic.name}
         forceOpen={forceInstallModal}

@@ -1,4 +1,23 @@
 services:
+  ai-agent:
+    build:
+      context: ./ai-agent
+      dockerfile: Dockerfile
+    container_name: wb-ai-agent
+    restart: unless-stopped
+    ports:
+      - "3006:3006"
+    environment:
+      PORT: "3006"
+      WPP_VOICE_NAME: ${WPP_VOICE_NAME:-pt-BR-FranciscaNeural}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - ai_data:/app/data
+    networks:
+      - wb-net
+
   wppconnect:
     build:
       context: ./wpp-agent
@@ -14,9 +33,12 @@ services:
       WPP_HEADLESS: "true"
       WPP_SESSION_NAME: ${WPP_SESSION_NAME:-wb-studio-beleza}
       WPP_VOICE_NAME: ${WPP_VOICE_NAME:-pt-BR-FranciscaNeural}
+      AI_AGENT_URL: http://ai-agent:3006
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    depends_on:
+      - ai-agent
     volumes:
       - wpp_tokens:/app/tokens
     networks:
@@ -34,12 +56,14 @@ services:
     ports:
       - "8087:80"
     depends_on:
+      - ai-agent
       - wppconnect
     networks:
       - wb-net
 
 volumes:
   wpp_tokens:
+  ai_data:
 
 networks:
   wb-net:

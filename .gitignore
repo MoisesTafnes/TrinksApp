@@ -11,3 +11,6 @@ wpp-agent/node_modules
 wpp-agent/tokens
 wpp-agent/.env
 wpp-agent/logs
+ai-agent/node_modules
+ai-agent/data
+ai-agent/.env

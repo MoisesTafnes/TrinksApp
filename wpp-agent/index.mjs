@@ -11,6 +11,7 @@ const PORT = Number(process.env.PORT || 3005);
 const SESSION_NAME = process.env.WPP_SESSION_NAME || 'wb-studio-beleza';
 const HEADLESS = process.env.WPP_HEADLESS !== 'false';
 const AUTO_START = process.env.AUTO_START_WPP !== 'false';
+const AI_AGENT_URL = (process.env.AI_AGENT_URL || 'http://ai-agent:3006').replace(/\/$/, '');
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim();
 const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 
@@ -133,7 +134,32 @@ async function sendTextAndOptionalVoice(chatId, text, tag = 'msg') {
   let sentAsAudio = false;
 
   if (settings.voice_enabled) {
-    const audio = await synthesizeGestVezVoice(text, settings.voice_name || 'pt-BR-FranciscaNeural');
+    let audio = null;
+    try {
+      const ttsRes = await fetch(`${AI_AGENT_URL}/tts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          voiceName: settings.voice_name || 'pt-BR-FranciscaNeural',
+        }),
+      });
+      if (ttsRes.ok) {
+        const buffer = Buffer.from(await ttsRes.arrayBuffer());
+        if (buffer.length > 0) {
+          audio = {
+            buffer,
+            mimeType: 'audio/mpeg',
+            base64DataUrl: `data:audio/mpeg;base64,${buffer.toString('base64')}`,
+          };
+        }
+      }
+    } catch {
+      // fallback para tts local caso ai-agent esteja indisponível
+    }
+    if (!audio) {
+      audio = await synthesizeGestVezVoice(text, settings.voice_name || 'pt-BR-FranciscaNeural');
+    }
     if (audio) {
       try {
         await clientInstance.sendPttFromBase64(chatId, audio.base64DataUrl, `audio-${tag}.mp3`);
@@ -149,6 +175,24 @@ async function sendTextAndOptionalVoice(chatId, text, tag = 'msg') {
 }
 
 async function generateAiReply(clientName, incomingText) {
+  try {
+    const res = await fetch(`${AI_AGENT_URL}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: incomingText,
+        clientName,
+        includeAudio: false,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.reply) return data.reply;
+    }
+  } catch (err) {
+    console.warn('[WPP] ai-agent indisponível, usando fallback local:', err?.message || err);
+  }
+
   let clinic = {
     name: 'WB — Studio Beleza Walkiane Buàrque',
     address: 'Av. Paulista, 1578 - Bela Vista, São Paulo - SP',
@@ -492,10 +536,17 @@ async function startWppSession(resetTokens = false) {
     const tokenRoot = path.join(process.cwd(), 'tokens');
     fs.mkdirSync(tokenRoot, { recursive: true });
 
-    if (resetTokens) {
-      const tokenDir = path.join(tokenRoot, SESSION_NAME);
-      if (fs.existsSync(tokenDir)) {
-        fs.rmSync(tokenDir, { recursive: true, force: true });
+    const tokenDir = path.join(tokenRoot, SESSION_NAME);
+    if (resetTokens && fs.existsSync(tokenDir)) {
+      fs.rmSync(tokenDir, { recursive: true, force: true });
+    }
+    if (fs.existsSync(tokenDir)) {
+      for (const lockName of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
+        try {
+          fs.rmSync(path.join(tokenDir, lockName), { force: true });
+        } catch {
+          // ignore
+        }
       }
     }
 

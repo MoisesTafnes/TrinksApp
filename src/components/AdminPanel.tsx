@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
   Bot,
+  BrainCircuit,
   Camera,
   Check,
   ImagePlus,
   Loader2,
+  LogOut,
   MapPin,
   Palette,
   Pencil,
@@ -14,6 +16,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  Send,
   Sparkles,
   Trash2,
   Volume2,
@@ -40,15 +43,34 @@ import {
   type WhatsAppAgentStatus,
 } from '../types';
 
+interface KnowledgeEntry {
+  id: number;
+  category: string;
+  title: string;
+  content: string;
+  keywords: string;
+}
+
+interface AiHealthInfo {
+  ok: boolean;
+  engine: string;
+  geminiConfigured: boolean;
+  voice: string;
+  categoriesCount: number;
+  categories: string[];
+  articlesCount: number;
+}
+
 interface AdminPanelProps {
   user: User;
   clinic: ClinicSettings;
   categories: Category[];
   services: Service[];
   staff: StaffMember[];
-  initialSubTab?: 'palette' | 'whatsapp' | 'services' | 'categories' | 'staff' | 'clinic' | 'abandoned';
+  initialSubTab?: 'palette' | 'whatsapp' | 'ai' | 'services' | 'categories' | 'staff' | 'clinic' | 'abandoned';
   onRefreshAll: () => Promise<void>;
   onOpenWhatsApp: () => void;
+  onLogout: () => void;
 }
 
 export function AdminPanel({
@@ -60,17 +82,30 @@ export function AdminPanel({
   initialSubTab = 'palette',
   onRefreshAll,
   onOpenWhatsApp,
+  onLogout,
 }: AdminPanelProps) {
-  const [tab, setTab] = useState<'palette' | 'whatsapp' | 'services' | 'categories' | 'staff' | 'clinic' | 'abandoned'>(
-    initialSubTab
-  );
+  const [tab, setTab] = useState<
+    'palette' | 'whatsapp' | 'ai' | 'services' | 'categories' | 'staff' | 'clinic' | 'abandoned'
+  >(initialSubTab);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   // Estado WPPConnect QR Code & Voz GestVez
   const [wppStatus, setWppStatus] = useState<WhatsAppAgentStatus | null>(null);
   const [wppBusy, setWppBusy] = useState(false);
-  const [agentUrlInput, setAgentUrlInput] = useState('');
+
+  // Estado Agente de IA + Base Categorizada (`wb-ai-agent`)
+  const [aiHealth, setAiHealth] = useState<AiHealthInfo | null>(null);
+  const [kbEntries, setKbEntries] = useState<KnowledgeEntry[]>([]);
+  const [kbFilterCat, setKbFilterCat] = useState<string>('Todas');
+  const [geminiKeyInput, setGeminiKeyInput] = useState('');
+  const [aiTestQuestion, setAiTestQuestion] = useState('');
+  const [aiTestReply, setAiTestReply] = useState('');
+  const [aiTesting, setAiTesting] = useState(false);
+  const [kbCategory, setKbCategory] = useState('Sobrancelhas & Fiber Brow');
+  const [kbTitle, setKbTitle] = useState('');
+  const [kbKeywords, setKbKeywords] = useState('');
+  const [kbContent, setKbContent] = useState('');
 
   // Paleta de cores do negócio
   const [palette, setPalette] = useState<ThemePalette>(clinic.theme_palette || DEFAULT_THEME_PALETTE);
@@ -137,7 +172,6 @@ export function AdminPanel({
       .getWhatsAppAgentStatus()
       .then((s) => {
         setWppStatus(s);
-        setAgentUrlInput((prev) => prev || s.agent_url || '');
       })
       .catch(() => undefined);
   };
@@ -149,11 +183,112 @@ export function AdminPanel({
     return () => clearInterval(timer);
   }, [tab]);
 
+  const loadAiData = async () => {
+    try {
+      const [hRes, kbRes] = await Promise.all([
+        fetch('/ai-api/health'),
+        fetch('/ai-api/knowledge'),
+      ]);
+      if (hRes.ok) setAiHealth((await hRes.json()) as AiHealthInfo);
+      if (kbRes.ok) {
+        const kbData = (await kbRes.json()) as { entries?: KnowledgeEntry[] };
+        setKbEntries(kbData.entries || []);
+      }
+    } catch {
+      // ignore if ai container offline
+    }
+  };
+
+  useEffect(() => {
+    if (tab === 'ai') {
+      loadAiData();
+    }
+  }, [tab]);
+
+  const handleSaveGeminiKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    try {
+      const res = await fetch('/ai-api/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ geminiApiKey: geminiKeyInput.trim() }),
+      });
+      if (!res.ok) throw new Error('Falha ao salvar chave no container wb-ai-agent.');
+      setGeminiKeyInput('');
+      notify('Chave do Google Gemini salva no container de IA!');
+      await loadAiData();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao configurar Gemini.');
+    }
+  };
+
+  const handleTestAi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!aiTestQuestion.trim()) return;
+    setAiTesting(true);
+    setErrorMsg('');
+    try {
+      const res = await fetch('/ai-api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: aiTestQuestion.trim(),
+          clientName: user.name,
+          includeAudio: false,
+        }),
+      });
+      if (!res.ok) throw new Error('Container de IA indisponível.');
+      const data = (await res.json()) as { reply: string; matchedCategory?: string };
+      setAiTestReply(data.reply);
+      await speakGestVez(data.reply);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao consultar o agente de IA.');
+    } finally {
+      setAiTesting(false);
+    }
+  };
+
+  const handleAddKnowledge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    try {
+      const res = await fetch('/ai-api/knowledge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: kbCategory,
+          title: kbTitle,
+          keywords: kbKeywords,
+          content: kbContent,
+        }),
+      });
+      if (!res.ok) throw new Error('Erro ao cadastrar conhecimento na IA.');
+      setKbTitle('');
+      setKbKeywords('');
+      setKbContent('');
+      notify('Conhecimento adicionado à base da IA!');
+      await loadAiData();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar conhecimento.');
+    }
+  };
+
+  const handleDeleteKnowledge = async (id: number) => {
+    try {
+      await fetch(`/ai-api/knowledge/${id}`, { method: 'DELETE' });
+      notify('Item removido da base da IA.');
+      await loadAiData();
+    } catch {
+      // ignore
+    }
+  };
+
   const handleWppAction = async (action: 'connect' | 'restart' | 'disconnect') => {
     setWppBusy(true);
     setErrorMsg('');
     try {
-      const next = await backend.requestWhatsAppAgentAction(action, agentUrlInput);
+      const next = await backend.requestWhatsAppAgentAction(action, '/wpp-api');
       setWppStatus(next);
       notify(
         action === 'disconnect'
@@ -175,17 +310,6 @@ export function AdminPanel({
       notify(enabled ? 'Respostas em áudio (Voz GestVez) ativadas!' : 'Respostas em áudio desativadas.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao atualizar voz.');
-    }
-  };
-
-  const handleSaveAgentUrl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const next = await backend.updateWhatsAppAgentConfig({ agent_url: agentUrlInput.trim() });
-      setWppStatus(next);
-      notify('URL do servidor WPPConnect salva!');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar URL.');
     }
   };
 
@@ -400,6 +524,7 @@ export function AdminPanel({
         {[
           { id: 'palette', label: 'Paleta & Marca' },
           { id: 'whatsapp', label: 'WhatsApp (QR Code)' },
+          { id: 'ai', label: 'IA & Base' },
           { id: 'services', label: 'Serviços (4+ fotos)' },
           { id: 'categories', label: 'Categorias' },
           { id: 'staff', label: 'Responsáveis' },
@@ -564,28 +689,193 @@ export function AdminPanel({
               Testar Voz do GestVez agora
             </button>
           </div>
+        </div>
+      )}
 
-          {/* URL direta do servidor wpp-agent */}
-          <form onSubmit={handleSaveAgentUrl} className="brand-card p-4 space-y-2.5">
-            <label className="block text-xs font-extrabold uppercase tracking-wider">
-              URL do Servidor WPPConnect (`wpp-agent`)
-            </label>
-            <div className="flex gap-2">
+      {/* TAB: AGENTE DE IA EM CONTAINER (GOOGLE GEMINI + BASE POR CATEGORIAS) */}
+      {tab === 'ai' && (
+        <div className="space-y-4">
+          <div className="brand-card p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BrainCircuit className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
+                <h2 className="text-xs font-extrabold uppercase tracking-wider">
+                  Agente de IA em Container (`wb-ai-agent`)
+                </h2>
+              </div>
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                {aiHealth?.ok ? 'Online' : 'Conectando...'}
+              </span>
+            </div>
+
+            <div className="rounded-2xl p-3 text-xs space-y-1" style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)' }}>
+              <p>
+                Motor ativo: <strong>{aiHealth?.engine || 'Google Gemini / Base Categorizada'}</strong>
+              </p>
+              <p>
+                Voz oficial: <strong>{aiHealth?.voice || 'pt-BR-FranciscaNeural (Voz GestVez)'}</strong>
+              </p>
+              <p>
+                Conhecimento carregado: <strong>{aiHealth?.articlesCount || kbEntries.length} artigos</strong> em{' '}
+                <strong>{aiHealth?.categoriesCount || 6} categorias</strong>
+              </p>
+            </div>
+
+            <form onSubmit={handleSaveGeminiKey} className="space-y-2">
+              <label className="block text-[11px] font-bold opacity-75">
+                Chave Google Gemini API ({aiHealth?.geminiConfigured ? 'Configurada ✅' : 'Opcional — IA do Google'})
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={geminiKeyInput}
+                  onChange={(e) => setGeminiKeyInput(e.target.value)}
+                  placeholder="Cole sua GEMINI_API_KEY aqui..."
+                  className="flex-1 rounded-xl border px-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--border)' }}
+                />
+                <button type="submit" className="brand-btn rounded-xl px-4 py-2 text-xs font-bold">
+                  Ativar
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div className="brand-card p-4 space-y-3">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider">Testar IA + Voz GestVez</h3>
+            <form onSubmit={handleTestAi} className="flex gap-2">
               <input
-                value={agentUrlInput}
-                onChange={(e) => setAgentUrlInput(e.target.value)}
-                placeholder="/wpp-api (padrão Docker) ou http://localhost:3005"
+                value={aiTestQuestion}
+                onChange={(e) => setAiTestQuestion(e.target.value)}
+                placeholder="Ex: Como funciona o Fiber Brow?"
                 className="flex-1 rounded-xl border px-3 py-2 text-xs"
                 style={{ borderColor: 'var(--border)' }}
               />
-              <button type="submit" className="brand-btn rounded-xl px-4 py-2 text-xs font-bold">
-                Salvar
+              <button
+                type="submit"
+                disabled={aiTesting || !aiTestQuestion.trim()}
+                className="brand-btn rounded-xl px-3.5 py-2 text-xs font-bold inline-flex items-center gap-1"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {aiTesting ? '...' : 'Perguntar'}
               </button>
-            </div>
-            <p className="text-[10px] opacity-65">
-              Comandos também trafegam automaticamente pelo Supabase, mesmo se a URL ficar em branco.
-            </p>
+            </form>
+
+            {aiTestReply && (
+              <div className="brand-soft-box rounded-2xl p-3 text-xs space-y-2">
+                <p className="whitespace-pre-line leading-relaxed">{aiTestReply}</p>
+                <button
+                  type="button"
+                  onClick={() => speakGestVez(aiTestReply)}
+                  className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-bold shadow-sm"
+                >
+                  <Volume2 className="h-3.5 w-3.5" style={{ color: 'var(--brand-primary)' }} />
+                  Ouvir novamente
+                </button>
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={handleAddKnowledge} className="brand-card p-4 space-y-2.5">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider">Adicionar Conhecimento à IA</h3>
+            <select
+              value={kbCategory}
+              onChange={(e) => setKbCategory(e.target.value)}
+              className="w-full rounded-xl border px-3 py-2 text-xs font-semibold"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              {[
+                'Sobrancelhas & Fiber Brow',
+                'Cuidados com a Pele',
+                'Restauração dos Fios',
+                'Agendamento & Pagamento',
+                'Localização & Horários',
+                'WhatsApp & Confirmação',
+                'Pós-Procedimento & FAQ',
+              ].map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+            <input
+              required
+              value={kbTitle}
+              onChange={(e) => setKbTitle(e.target.value)}
+              placeholder="Título (Ex: Duração da Avaliação Presencial)"
+              className="w-full rounded-xl border px-3 py-2 text-xs"
+              style={{ borderColor: 'var(--border)' }}
+            />
+            <input
+              value={kbKeywords}
+              onChange={(e) => setKbKeywords(e.target.value)}
+              placeholder="Palavras-chave separadas por vírgula"
+              className="w-full rounded-xl border px-3 py-2 text-xs"
+              style={{ borderColor: 'var(--border)' }}
+            />
+            <textarea
+              required
+              rows={3}
+              value={kbContent}
+              onChange={(e) => setKbContent(e.target.value)}
+              placeholder="Explicação completa que a IA vai usar para responder ao cliente..."
+              className="w-full rounded-xl border px-3 py-2 text-xs"
+              style={{ borderColor: 'var(--border)' }}
+            />
+            <button
+              type="submit"
+              className="brand-btn w-full rounded-xl py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+            >
+              <Plus className="h-4 w-4" />
+              Salvar Conhecimento na IA
+            </button>
           </form>
+
+          <div className="space-y-2.5">
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {['Todas', ...Array.from(new Set(kbEntries.map((e) => e.category)))].map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setKbFilterCat(cat)}
+                  className="shrink-0 rounded-full px-3 py-1 text-[10px] font-bold border"
+                  style={
+                    kbFilterCat === cat
+                      ? { backgroundColor: 'var(--brand-dark)', color: '#fff', borderColor: 'var(--brand-dark)' }
+                      : { backgroundColor: 'var(--surface)', color: 'var(--text)', borderColor: 'var(--border)' }
+                  }
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            {kbEntries
+              .filter((e) => kbFilterCat === 'Todas' || e.category === kbFilterCat)
+              .map((entry) => (
+                <div key={entry.id} className="brand-card p-3.5 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span
+                        className="inline-block rounded-full px-2 py-0.5 text-[9px] font-bold"
+                        style={{ backgroundColor: 'var(--brand-soft)', color: 'var(--brand-accent)' }}
+                      >
+                        {entry.category}
+                      </span>
+                      <h4 className="mt-1 text-xs font-extrabold">{entry.title}</h4>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteKnowledge(entry.id)}
+                      className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <p className="text-[11px] opacity-80 leading-relaxed">{entry.content}</p>
+                </div>
+              ))}
+          </div>
         </div>
       )}
 
@@ -1209,6 +1499,17 @@ export function AdminPanel({
           )}
         </div>
       )}
+
+      <div className="pt-2">
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 py-3 text-xs font-bold text-rose-700 hover:bg-rose-100"
+        >
+          <LogOut className="h-4 w-4" />
+          Sair da conta ({user.name})
+        </button>
+      </div>
     </div>
   );
 }

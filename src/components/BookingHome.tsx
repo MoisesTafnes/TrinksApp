@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   CreditCard,
   ExternalLink,
-  Images,
   MapPin,
+  Maximize2,
   QrCode,
-  Sparkles,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -62,6 +63,8 @@ export function BookingHome({
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
   const [notes, setNotes] = useState('');
 
+  // Índice da foto principal visível por serviço
+  const [activePhotoByService, setActivePhotoByService] = useState<Record<number, number>>({});
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const [showCheckout, setShowCheckout] = useState(false);
@@ -162,18 +165,11 @@ export function BookingHome({
     <div className="space-y-4">
       <InstallBanner clinicName={clinic.name} onOpenModal={onOpenInstallModal} />
 
-      {/* Card principal de Agenda com cores da marca */}
-      <section
-        className="rounded-[22px] p-4 text-white shadow-md"
-        style={{ background: 'var(--header-grad)' }}
-      >
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[10px] font-semibold text-white">
-          <Sparkles className="h-3 w-3" />
-          {user.role === 'client' ? `Espaço: /${user.space_slug}` : `Perfil ${user.role.toUpperCase()}`}
-        </span>
-        <h1 className="mt-2 text-lg font-bold tracking-tight">Agende seu horário</h1>
+      {/* Card simples e direto da Agenda (sem badge Perfil Admin) */}
+      <section className="rounded-[22px] p-4 text-white shadow-md" style={{ background: 'var(--header-grad)' }}>
+        <h1 className="text-lg font-bold tracking-tight">Agende seu horário</h1>
         <p className="mt-0.5 text-xs text-white/80">
-          Escolha pagamento prévio ou avaliação presencial gratuita.
+          Escolha atendimento com pagamento prévio ou avaliação presencial gratuita.
         </p>
 
         <div className="mt-3.5 grid grid-cols-2 rounded-2xl bg-black/25 p-1 border border-white/15">
@@ -232,15 +228,15 @@ export function BookingHome({
             onClick={onOpenWhatsApp}
             className="w-full rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white shadow"
           >
-            Abrir WhatsApp para Confirmar
+            Ver no WhatsApp
           </button>
         </div>
       )}
 
-      {/* 1. Categorias e Serviços com mínimo 4 fotos */}
+      {/* 1. Serviços com fotos grandes e claras */}
       <section className="space-y-2.5">
         <h2 className="text-xs font-extrabold uppercase tracking-wider opacity-60">
-          1. Serviço ({mode === 'evaluation' ? 'Sem pagamento' : 'Com pagamento prévio'})
+          1. Escolha o serviço
         </h2>
 
         {mode === 'paid' && (
@@ -282,10 +278,13 @@ export function BookingHome({
             Nenhum serviço disponível nesta modalidade.
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {visibleServices.map((svc) => {
               const active = selectedService?.id === svc.id;
               const photos = svc.photos || [];
+              const photoIdx = activePhotoByService[svc.id] ?? 0;
+              const mainPhoto = photos[photoIdx] || photos[0];
+
               return (
                 <div
                   key={svc.id}
@@ -293,7 +292,7 @@ export function BookingHome({
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => e.key === 'Enter' && setSelectedServiceId(svc.id)}
-                  className="brand-card p-3.5 text-left transition cursor-pointer"
+                  className="brand-card overflow-hidden text-left transition cursor-pointer"
                   style={
                     active
                       ? {
@@ -303,63 +302,123 @@ export function BookingHome({
                       : undefined
                   }
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span
-                      className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white"
-                      style={{ backgroundColor: svc.category_color || 'var(--brand-primary)' }}
-                    >
-                      {svc.category_name}
-                    </span>
-                    <span className="text-sm font-extrabold">
-                      {svc.is_evaluation ? 'Gratuito' : formatMoney(svc.price_cents)}
-                    </span>
-                  </div>
+                  {/* Foto principal GRANDE em destaque */}
+                  {mainPhoto && (
+                    <div className="relative bg-slate-900">
+                      <img
+                        src={mainPhoto}
+                        alt={svc.name}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLightboxUrl(mainPhoto);
+                        }}
+                        className="h-56 w-full object-cover"
+                      />
 
-                  <h3 className="mt-2 text-sm font-extrabold">{svc.name}</h3>
-                  <p className="mt-0.5 text-[11px] opacity-75 line-clamp-2">{svc.description}</p>
+                      <span
+                        className="absolute top-3 left-3 rounded-full px-2.5 py-1 text-[10px] font-bold text-white shadow"
+                        style={{ backgroundColor: svc.category_color || 'var(--brand-primary)' }}
+                      >
+                        {svc.category_name}
+                      </span>
 
-                  {/* Galeria de 4+ fotos do serviço */}
-                  {photos.length > 0 && (
-                    <div className="mt-3">
-                      <div className="flex items-center gap-1 text-[10px] font-bold opacity-60 mb-1.5">
-                        <Images className="h-3 w-3" />
-                        <span>{photos.length} fotos do serviço (toque para ampliar)</span>
-                      </div>
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {photos.slice(0, 4).map((url, idx) => (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLightboxUrl(mainPhoto);
+                        }}
+                        className="absolute top-3 right-3 rounded-full bg-black/55 p-1.5 text-white"
+                        title="Ampliar foto"
+                      >
+                        <Maximize2 className="h-3.5 w-3.5" />
+                      </button>
+
+                      {photos.length > 1 && (
+                        <>
                           <button
-                            key={`${svc.id}-p-${idx}`}
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setLightboxUrl(url);
+                              setActivePhotoByService((prev) => ({
+                                ...prev,
+                                [svc.id]: (photoIdx - 1 + photos.length) % photos.length,
+                              }));
                             }}
-                            className="relative aspect-square overflow-hidden rounded-xl border border-black/10"
+                            className="absolute left-2.5 top-1/2 -translate-y-1/2 rounded-full bg-black/55 p-1.5 text-white"
                           >
-                            <img src={url} alt={`${svc.name} ${idx + 1}`} className="h-full w-full object-cover" />
-                            {idx === 3 && photos.length > 4 && (
-                              <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[11px] font-bold text-white">
-                                +{photos.length - 4}
-                              </span>
-                            )}
+                            <ChevronLeft className="h-4 w-4" />
                           </button>
-                        ))}
-                      </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActivePhotoByService((prev) => ({
+                                ...prev,
+                                [svc.id]: (photoIdx + 1) % photos.length,
+                              }));
+                            }}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full bg-black/55 p-1.5 text-white"
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                          <span className="absolute bottom-2.5 right-3 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                            {photoIdx + 1} / {photos.length}
+                          </span>
+                        </>
+                      )}
                     </div>
                   )}
 
-                  <div
-                    className="mt-3 flex items-center justify-between gap-2 pt-2.5 text-[11px]"
-                    style={{ borderTop: '1px solid var(--border)' }}
-                  >
-                    <span className="inline-flex items-center gap-1 font-semibold">
-                      <Clock className="h-3.5 w-3.5" style={{ color: 'var(--brand-primary)' }} />
-                      {svc.duration_minutes} min
-                    </span>
-                    <span className="inline-flex items-center gap-1 truncate max-w-[190px] opacity-80">
-                      <UserCheck className="h-3.5 w-3.5 shrink-0" />
-                      {svc.staff.map((st) => st.name.split(' ').slice(0, 2).join(' ')).join(', ') || 'Sem responsável'}
-                    </span>
+                  {/* Miniaturas grandes (4 colunas) para trocar a foto principal */}
+                  {photos.length > 1 && (
+                    <div className="grid grid-cols-4 gap-1.5 p-2.5 pb-0">
+                      {photos.slice(0, 4).map((url, idx) => (
+                        <button
+                          key={`${svc.id}-thumb-${idx}`}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActivePhotoByService((prev) => ({ ...prev, [svc.id]: idx }));
+                          }}
+                          className="relative h-16 overflow-hidden rounded-xl border-2 transition"
+                          style={{
+                            borderColor: idx === photoIdx ? 'var(--brand-primary)' : 'transparent',
+                            opacity: idx === photoIdx ? 1 : 0.72,
+                          }}
+                        >
+                          <img src={url} alt={`${svc.name} ${idx + 1}`} className="h-full w-full object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="p-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-sm font-extrabold leading-snug">{svc.name}</h3>
+                      <span
+                        className="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-extrabold"
+                        style={{ backgroundColor: 'var(--brand-soft)', color: 'var(--brand-accent)' }}
+                      >
+                        {svc.is_evaluation ? 'Gratuito' : formatMoney(svc.price_cents)}
+                      </span>
+                    </div>
+
+                    <p className="text-xs opacity-75 leading-relaxed">{svc.description}</p>
+
+                    <div
+                      className="flex items-center justify-between gap-2 pt-2 text-[11px]"
+                      style={{ borderTop: '1px solid var(--border)' }}
+                    >
+                      <span className="inline-flex items-center gap-1 font-semibold">
+                        <Clock className="h-3.5 w-3.5" style={{ color: 'var(--brand-primary)' }} />
+                        {svc.duration_minutes} min
+                      </span>
+                      <span className="inline-flex items-center gap-1 truncate max-w-[205px] opacity-80">
+                        <UserCheck className="h-3.5 w-3.5 shrink-0" />
+                        {svc.staff.map((st) => st.name.split(' ').slice(0, 2).join(' ')).join(', ') || 'Sem responsável'}
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
@@ -368,12 +427,12 @@ export function BookingHome({
         )}
       </section>
 
-      {/* 2. Responsável, Data e Horário (Início e Fim) */}
+      {/* 2. Responsável, Data e Horário */}
       {selectedService && (
         <section className="brand-card p-4 space-y-4">
           <div>
             <label className="block text-[11px] font-extrabold uppercase tracking-wider opacity-60 mb-2">
-              2. Responsável pelo atendimento
+              2. Profissional responsável
             </label>
             <div className="space-y-2">
               {selectedService.staff.map((st) => {
@@ -421,7 +480,7 @@ export function BookingHome({
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Observações (opcional)..."
+              placeholder="Alguma observação? (opcional)"
               className="mt-2.5 w-full rounded-xl border bg-white px-3 py-2 text-xs"
               style={{ borderColor: 'var(--border)' }}
             />
@@ -471,7 +530,6 @@ export function BookingHome({
             )}
           </div>
 
-          {/* Link do Google Maps logo abaixo da data/hora na Avaliação Presencial */}
           {mode === 'evaluation' && (
             <div className="brand-soft-box rounded-2xl p-3.5 space-y-2.5">
               <div className="flex items-start gap-2.5">
@@ -515,7 +573,6 @@ export function BookingHome({
         </section>
       )}
 
-      {/* Modal Checkout Pagamento Prévio */}
       {showCheckout && selectedService && selectedSlot && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
           <div className="w-full max-w-[390px] rounded-[22px] bg-white p-5 text-slate-900 shadow-2xl">
@@ -621,7 +678,6 @@ export function BookingHome({
         </div>
       )}
 
-      {/* Lightbox de foto do serviço */}
       {lightboxUrl && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"

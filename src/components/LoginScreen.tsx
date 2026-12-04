@@ -125,18 +125,11 @@ export function LoginScreen({ clinicName, onAuthenticated, onOpenInstallModal }:
 
       {/* Hero central idêntico ao NTWM */}
       <div className="flex flex-col items-center text-center my-auto py-8">
-        <div
-          className="flex items-center justify-center shadow-2xl"
-          style={{
-            width: 80,
-            height: 80,
-            borderRadius: 24,
-            background: 'rgba(255,255,255,0.1)',
-            border: '1px solid rgba(255,255,255,0.22)',
-          }}
-        >
-          <img src="/icon-192.png" alt={clinicName} className="h-14 w-14 rounded-2xl object-contain" />
-        </div>
+        <img
+          src="/logo-app.png"
+          alt={clinicName}
+          className="h-24 w-24 object-contain drop-shadow-2xl"
+        />
 
         <p className="mt-5 text-[13px] text-white/80 font-normal">Bem-vindo ao</p>
         <h1 className="mt-1 text-[27px] font-bold tracking-tight leading-tight text-white">

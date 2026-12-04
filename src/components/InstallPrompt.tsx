@@ -6,7 +6,50 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+declare global {
+  interface Window {
+    __wbDeferredInstallPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
 const DISMISS_KEY = 'wb_install_prompt_dismissed_session';
+
+// Store global do prompt nativo (evita perda entre desmontagens no Chrome e Samsung Internet)
+let globalDeferredPrompt: BeforeInstallPromptEvent | null =
+  typeof window !== 'undefined' ? window.__wbDeferredInstallPrompt ?? null : null;
+let globalInstalled = false;
+const subscribers = new Set<() => void>();
+
+function notifySubscribers() {
+  subscribers.forEach((fn) => fn());
+}
+
+if (typeof window !== 'undefined') {
+  globalInstalled =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as unknown as { standalone?: boolean }).standalone === true;
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    globalDeferredPrompt = e as BeforeInstallPromptEvent;
+    window.__wbDeferredInstallPrompt = globalDeferredPrompt;
+    notifySubscribers();
+  });
+
+  window.addEventListener('wb-install-prompt-ready', () => {
+    if (window.__wbDeferredInstallPrompt) {
+      globalDeferredPrompt = window.__wbDeferredInstallPrompt;
+      notifySubscribers();
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    globalInstalled = true;
+    globalDeferredPrompt = null;
+    window.__wbDeferredInstallPrompt = null;
+    notifySubscribers();
+  });
+}
 
 export function isStandalonePwa(): boolean {
   if (typeof window === 'undefined') return false;
@@ -26,38 +69,66 @@ export function isSamsungInternet(): boolean {
   return /SamsungBrowser/i.test(navigator.userAgent);
 }
 
+export async function showAppNotification(title: string, body: string): Promise<void> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+
+  const options: NotificationOptions = {
+    body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+  };
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      if (reg?.showNotification) {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
+  } catch {
+    // Fallback direto abaixo
+  }
+
+  try {
+    new Notification(title, options);
+  } catch {
+    // ignore
+  }
+}
+
 export function usePwaInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState<boolean>(() => isStandalonePwa());
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(
+    () => globalDeferredPrompt
+  );
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => globalInstalled || isStandalonePwa());
 
   useEffect(() => {
-    if (isStandalonePwa()) setIsInstalled(true);
-
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    const sync = () => {
+      if (window.__wbDeferredInstallPrompt && !globalDeferredPrompt) {
+        globalDeferredPrompt = window.__wbDeferredInstallPrompt;
+      }
+      setDeferredPrompt(globalDeferredPrompt);
+      setIsInstalled(globalInstalled || isStandalonePwa());
     };
-
-    const onAppInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-    };
-
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    window.addEventListener('appinstalled', onAppInstalled);
+    sync();
+    subscribers.add(sync);
     return () => {
-      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-      window.removeEventListener('appinstalled', onAppInstalled);
+      subscribers.delete(sync);
     };
   }, []);
 
   const promptNativeInstall = async (): Promise<boolean> => {
-    if (!deferredPrompt) return false;
-    await deferredPrompt.prompt();
-    const choice = await deferredPrompt.userChoice.catch(() => ({ outcome: 'dismissed' as const }));
+    const promptEvt = deferredPrompt || globalDeferredPrompt || window.__wbDeferredInstallPrompt;
+    if (!promptEvt) return false;
+    await promptEvt.prompt();
+    const choice = await promptEvt.userChoice.catch(() => ({ outcome: 'dismissed' as const }));
     if (choice.outcome === 'accepted') {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
+      globalInstalled = true;
+      globalDeferredPrompt = null;
+      window.__wbDeferredInstallPrompt = null;
+      notifySubscribers();
       return true;
     }
     return false;
@@ -65,7 +136,7 @@ export function usePwaInstall() {
 
   return {
     isInstalled,
-    canNativePrompt: Boolean(deferredPrompt),
+    canNativePrompt: Boolean(deferredPrompt || globalDeferredPrompt),
     isIos: isIosDevice(),
     isSamsung: isSamsungInternet(),
     promptNativeInstall,
@@ -125,30 +196,31 @@ export function AutoInstallModal({ clinicName, forceOpen = false, onCloseForce }
       const res = await Notification.requestPermission();
       setNotifPerm(res);
       if (res === 'granted') {
-        new Notification(clinicName, { body: 'Notificações ativadas!', icon: '/icon-192.png' });
+        await showAppNotification(clinicName, 'Notificações ativadas com sucesso!');
       }
     } catch {
       // ignore
     }
   };
 
+  const isInsecureHttpMobile =
+    typeof window !== 'undefined' &&
+    window.location.protocol === 'http:' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1';
+
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
       <div className="ntwm-modal-dark flex flex-col gap-3.5">
         <div className="flex flex-col items-center text-center gap-3 pt-1">
-          <div
-            className="flex items-center justify-center shadow-2xl"
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 20,
-              background: 'rgba(255,255,255,0.09)',
-              border: '1px solid rgba(255,255,255,0.2)',
-            }}
-          >
-            <img src="/icon-192.png" alt={clinicName} className="h-12 w-12 rounded-xl object-contain" />
-          </div>
-          <h3 className="text-lg font-bold text-white leading-tight">Instale o {clinicName.split('—')[0].trim()}</h3>
+          <img
+            src="/logo-app.png"
+            alt={clinicName}
+            className="h-[78px] w-[78px] object-contain drop-shadow-2xl"
+          />
+          <h3 className="text-lg font-bold text-white leading-tight">
+            Instale o {clinicName.split('—')[0].trim()}
+          </h3>
           <p className="text-[13px] text-white/80 leading-relaxed max-w-[295px]">
             Instale o app na tela inicial para login automático com o Google, confirmações e lembretes de agenda.
           </p>
@@ -176,24 +248,41 @@ export function AutoInstallModal({ clinicName, forceOpen = false, onCloseForce }
             3. Toque em <strong>Adicionar</strong>.
           </div>
         ) : isSamsung ? (
-          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 text-xs text-white/90 leading-relaxed">
-            <div className="font-bold text-white mb-1.5 flex items-center gap-1.5">
+          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 text-xs text-white/90 leading-relaxed space-y-1.5">
+            <div className="font-bold text-white flex items-center gap-1.5">
               <Smartphone className="h-3.5 w-3.5" />
               Instalar no Samsung Internet
             </div>
-            1. Toque no ícone de download <strong>(↓)</strong> na barra ou no menu <strong>(≡)</strong>.
-            <br />
-            2. Escolha <strong>Adicionar página a</strong> → <strong>Tela inicial</strong>.
+            <p>
+              1. Toque no ícone de instalação <strong>(↓ ou +)</strong> na barra de endereço ou abra o menu{' '}
+              <strong>(≡)</strong>.
+              <br />
+              2. Toque em <strong>Adicionar página a</strong> → <strong>Tela inicial</strong> (ou{' '}
+              <strong>Instalar app</strong>).
+            </p>
+            {isInsecureHttpMobile && (
+              <p className="text-[11px] text-amber-300 font-medium pt-1">
+                Atenção: você está acessando via HTTP sem SSL. No celular, abra pela URL HTTPS da Vercel para o
+                Samsung Internet exibir o instalador nativo completo.
+              </p>
+            )}
           </div>
         ) : (
-          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 text-xs text-white/90 leading-relaxed">
-            <div className="font-bold text-white mb-1.5 flex items-center gap-1.5">
+          <div className="rounded-2xl border border-white/20 bg-white/10 p-3.5 text-xs text-white/90 leading-relaxed space-y-1.5">
+            <div className="font-bold text-white flex items-center gap-1.5">
               <Smartphone className="h-3.5 w-3.5" />
-              Instalar no Chrome / Navegador
+              Instalar no Navegador
             </div>
-            1. Toque nos <strong>3 pontinhos (⋮)</strong> ou no ícone de instalação na barra de endereço.
-            <br />
-            2. Selecione <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>.
+            <p>
+              1. Toque nos <strong>3 pontinhos (⋮)</strong> ou no ícone de instalação na barra de endereço.
+              <br />
+              2. Selecione <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial</strong>.
+            </p>
+            {isInsecureHttpMobile && (
+              <p className="text-[11px] text-amber-300 font-medium pt-1">
+                Para instalação nativa no celular, acesse pelo endereço HTTPS (Vercel).
+              </p>
+            )}
           </div>
         )}
 
@@ -256,7 +345,7 @@ export function InstallBanner({
         {isIos
           ? '🍏 No Safari (iPhone): toque em Compartilhar (↑) e Adicionar à Tela de Início.'
           : isSamsung
-            ? '📲 No Samsung Browser: toque em (↓) ou Menu ≡ → Tela inicial.'
+            ? '📲 No Samsung Browser: toque em (↓ / +) na barra ou Menu ≡ → Tela inicial.'
             : `📲 Instale o ${shortName} direto pela barra do navegador.`}
       </span>
       <button

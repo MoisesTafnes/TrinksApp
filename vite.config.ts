@@ -12,6 +12,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/wpp-api/, ''),
       },
+      '/ai-api': {
+        target: 'http://localhost:3006',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/ai-api/, ''),
+      },
     },
   },
 });

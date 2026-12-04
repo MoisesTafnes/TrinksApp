@@ -63,7 +63,7 @@ export function AppointmentsList({
         };
       case 'pending_confirmation':
         return {
-          label: 'Aguardando confirmação WhatsApp',
+          label: 'Aguardando WhatsApp',
           cls: 'bg-amber-100 text-amber-800 border-amber-200',
         };
       case 'in_progress':
@@ -85,14 +85,14 @@ export function AppointmentsList({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="space-y-2.5">
         <div>
           <h1 className="text-lg font-extrabold">{title}</h1>
           <p className="text-[11px] opacity-70 mt-0.5">
             {user.role === 'client'
-              ? 'Espaço exclusivo com apenas os seus agendamentos e confirmações.'
-              : 'Visão completa dos agendados, avaliações e fotos.'}
+              ? 'Suas agendas e confirmações exclusivas.'
+              : 'Todos os clientes agendados, avaliações e fotos.'}
           </p>
         </div>
 
@@ -122,10 +122,10 @@ export function AppointmentsList({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <p className="text-sm font-bold text-slate-700">Nenhum agendamento encontrado nesta visualização.</p>
-          <p className="text-xs text-slate-500 mt-1">
-            Use a aba <strong>Agenda</strong> para marcar um horário com pagamento prévio ou avaliação presencial.
+        <div className="brand-card p-8 text-center">
+          <p className="text-xs font-bold">Nenhum agendamento nesta visualização.</p>
+          <p className="text-[11px] opacity-70 mt-1">
+            Use a aba <strong>Agenda</strong> para marcar um horário.
           </p>
         </div>
       ) : (
@@ -137,151 +137,117 @@ export function AppointmentsList({
             const totalPhotos = beforeCount + afterCount;
 
             return (
-              <div
-                key={appt.id}
-                className="brand-card p-4 transition"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white"
-                        style={{ backgroundColor: appt.category_color || '#059669' }}
-                      >
-                        {appt.category_name}
-                      </span>
-                      <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${st.cls}`}>
-                        {appt.status === 'confirmed' && <CheckCircle2 className="mr-1 inline h-3 w-3" />}
-                        {st.label}
-                      </span>
-                      {appt.type === 'evaluation' ? (
-                        <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[10px] font-bold text-sky-800">
-                          Avaliação Presencial (Sem pagamento)
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                          {appt.payment_status === 'paid'
-                            ? `Pago (${appt.payment_method?.toUpperCase() || 'PIX'}) • ${formatMoney(appt.amount_cents)}`
-                            : `A pagar • ${formatMoney(appt.amount_cents)}`}
-                        </span>
-                      )}
-                      {appt.execution_mode === 'on_the_spot' && (
-                        <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[10px] font-bold text-purple-800">
-                          Atendimento na Hora
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className="text-base font-extrabold text-slate-900">{appt.service_name}</h3>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                      <span className="inline-flex items-center gap-1 font-semibold">
-                        <Clock className="h-3.5 w-3.5 text-emerald-600" />
-                        {formatDateBR(appt.date)} • {appt.start_time} às {appt.end_time}
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <UserIcon className="h-3.5 w-3.5 text-slate-400" />
-                        Responsável: <strong>{appt.staff_name}</strong>
-                      </span>
-                      {isStaffOrAdmin && (
-                        <span className="inline-flex items-center gap-1 text-slate-700">
-                          Cliente: <strong>{appt.client_name}</strong> ({appt.client_phone || appt.client_email})
-                        </span>
-                      )}
-                    </div>
-
-                    {appt.notes && <p className="text-xs text-slate-500 italic">“{appt.notes}”</p>}
-
-                    {appt.type === 'evaluation' && (
-                      <div className="pt-1">
-                        <a
-                          href={appt.google_maps_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-700 hover:underline"
-                        >
-                          <MapPin className="h-3.5 w-3.5" />
-                          Ver endereço da avaliação no Google Maps
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      </div>
-                    )}
+              <div key={appt.id} className="brand-card p-4 space-y-3">
+                {/* Linha 1: Categoria + Status + Valor/Tipo */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white"
+                      style={{ backgroundColor: appt.category_color || 'var(--brand-primary)' }}
+                    >
+                      {appt.category_name}
+                    </span>
+                    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${st.cls}`}>
+                      {appt.status === 'confirmed' && <CheckCircle2 className="mr-1 inline h-3 w-3" />}
+                      {st.label}
+                    </span>
                   </div>
 
-                  <div className="flex flex-wrap sm:flex-col items-stretch sm:items-end gap-2 shrink-0">
-                    {user.role === 'client' && appt.status === 'pending_confirmation' && (
-                      <button
-                        type="button"
-                        onClick={onOpenWhatsApp}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        Confirmar no WhatsApp
-                      </button>
-                    )}
-
-                    {isStaffOrAdmin && appt.type === 'evaluation' && appt.status !== 'cancelled' && !appt.evaluation_outcome && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenEvaluationAction(appt)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-sky-700"
-                      >
-                        <Sparkles className="h-3.5 w-3.5" />
-                        Desfecho da Avaliação
-                      </button>
-                    )}
-
-                    {isStaffOrAdmin && appt.type !== 'evaluation' && appt.status !== 'cancelled' && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenPhotos(appt)}
-                        className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-sm transition ${
-                          totalPhotos === 6
-                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                            : 'bg-slate-900 text-white hover:bg-slate-800'
-                        }`}
-                      >
-                        <Camera className="h-3.5 w-3.5" />
-                        Fotos Antes/Depois ({totalPhotos}/6)
-                      </button>
-                    )}
-
-                    {appt.status !== 'completed' && appt.status !== 'cancelled' && (
-                      <button
-                        type="button"
-                        disabled={busyId === appt.id}
-                        onClick={() => handleCancel(appt.id)}
-                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
-                      >
-                        <XCircle className="h-3.5 w-3.5" />
-                        Cancelar
-                      </button>
-                    )}
-                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      appt.type === 'evaluation'
+                        ? 'bg-sky-100 text-sky-800'
+                        : 'bg-emerald-50 text-emerald-800'
+                    }`}
+                  >
+                    {appt.type === 'evaluation'
+                      ? 'Avaliação Gratuita'
+                      : `${appt.payment_status === 'paid' ? 'Pago' : 'A pagar'} • ${formatMoney(appt.amount_cents)}`}
+                  </span>
                 </div>
 
+                {/* Título do Serviço */}
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-extrabold leading-snug">{appt.service_name}</h3>
+                  {appt.execution_mode === 'on_the_spot' && (
+                    <span className="shrink-0 rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800">
+                      Na hora
+                    </span>
+                  )}
+                </div>
+
+                {/* Bloco de dados limpo em largura total (sem quebra espremida) */}
+                <div
+                  className="rounded-2xl p-3 space-y-1.5 text-xs"
+                  style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 opacity-70">
+                      <Clock className="h-3.5 w-3.5" style={{ color: 'var(--brand-primary)' }} />
+                      Data e Horário
+                    </span>
+                    <span className="font-bold">
+                      {formatDateBR(appt.date)} • {appt.start_time} às {appt.end_time}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 opacity-70">
+                      <UserIcon className="h-3.5 w-3.5" />
+                      Profissional
+                    </span>
+                    <span className="font-semibold text-right">{appt.staff_name}</span>
+                  </div>
+
+                  {isStaffOrAdmin && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="opacity-70">Cliente</span>
+                      <span className="font-semibold text-right">
+                        {appt.client_name} {appt.client_phone ? `• ${appt.client_phone}` : ''}
+                      </span>
+                    </div>
+                  )}
+
+                  {appt.notes && (
+                    <p className="pt-1 text-[11px] opacity-75 italic border-t" style={{ borderColor: 'var(--border)' }}>
+                      “{appt.notes}”
+                    </p>
+                  )}
+                </div>
+
+                {appt.type === 'evaluation' && (
+                  <a
+                    href={appt.google_maps_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="brand-soft-box flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold"
+                  >
+                    <MapPin className="h-3.5 w-3.5" style={{ color: 'var(--brand-accent)' }} />
+                    Ver endereço no Google Maps
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+
                 {appt.evaluation_outcome && (
-                  <div className="mt-3 rounded-2xl bg-sky-50 px-3.5 py-2 text-xs text-sky-900">
-                    Desfecho registrado:{' '}
-                    <strong>
-                      {appt.evaluation_outcome === 'rescheduled'
-                        ? 'Nova agenda criada para o procedimento'
-                        : 'Atendimento iniciado na hora'}
-                    </strong>
+                  <div className="rounded-xl bg-sky-50 px-3 py-2 text-[11px] text-sky-900 font-semibold">
+                    Desfecho:{' '}
+                    {appt.evaluation_outcome === 'rescheduled'
+                      ? 'Nova agenda criada para o procedimento'
+                      : 'Atendimento iniciado na hora'}
                   </div>
                 )}
 
                 {appt.photos.length > 0 && (
-                  <div className="mt-3 flex items-center gap-2 overflow-x-auto border-t border-slate-100 pt-3">
-                    <span className="text-[11px] font-bold text-slate-500 shrink-0">
-                      Registro ({beforeCount}/3 Antes • {afterCount}/3 Depois):
+                  <div className="flex items-center gap-2 overflow-x-auto pt-1">
+                    <span className="text-[10px] font-bold opacity-65 shrink-0">
+                      {beforeCount}/3 Antes • {afterCount}/3 Depois:
                     </span>
                     {appt.photos.map((photo) => (
                       <div key={photo.id} className="relative shrink-0">
                         <img
                           src={photo.file_url}
                           alt={`${photo.phase} ${photo.slot_index}`}
-                          className="h-12 w-12 rounded-xl object-cover border border-slate-200"
+                          className="h-12 w-12 rounded-xl object-cover border border-black/10"
                         />
                         <span
                           className={`absolute -bottom-1 -right-1 rounded px-1 text-[9px] font-bold text-white ${
@@ -295,6 +261,55 @@ export function AppointmentsList({
                     ))}
                   </div>
                 )}
+
+                {/* Barra inferior de ações */}
+                <div className="flex items-center gap-2 pt-1">
+                  {user.role === 'client' && appt.status === 'pending_confirmation' && (
+                    <button
+                      type="button"
+                      onClick={onOpenWhatsApp}
+                      className="brand-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Confirmar no WhatsApp
+                    </button>
+                  )}
+
+                  {isStaffOrAdmin && appt.type === 'evaluation' && appt.status !== 'cancelled' && !appt.evaluation_outcome && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenEvaluationAction(appt)}
+                      className="brand-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Desfecho da Avaliação
+                    </button>
+                  )}
+
+                  {isStaffOrAdmin && appt.type !== 'evaluation' && appt.status !== 'cancelled' && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenPhotos(appt)}
+                      className="brand-btn-dark flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold"
+                    >
+                      <Camera className="h-3.5 w-3.5" />
+                      Fotos ({totalPhotos}/6)
+                    </button>
+                  )}
+
+                  {appt.status !== 'completed' && appt.status !== 'cancelled' && (
+                    <button
+                      type="button"
+                      disabled={busyId === appt.id}
+                      onClick={() => handleCancel(appt.id)}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border px-3 py-2.5 text-xs font-semibold opacity-75 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      Cancelar
+                    </button>
+                  )}
+                </div>
               </div>
             );
           })}
