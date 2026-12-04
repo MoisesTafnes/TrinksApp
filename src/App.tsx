@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, CalendarCheck, CreditCard, Download, LogOut, ScrollText, ShoppingBag, Sparkles, User as UserIcon } from 'lucide-react';
+import { Calendar, CalendarCheck, CreditCard, LogOut, MessageCircle, ScrollText, ShoppingBag, Sparkles, User as UserIcon } from 'lucide-react';
 import { AdminPanel, ProfileAvatarPicker } from './components/AdminPanel';
 import { AppointmentsList } from './components/AppointmentsList';
-import { BookingHome } from './components/BookingHome';
+import { BookingHome, normalizeBrWhatsApp } from './components/BookingHome';
 import { EvaluationActionModal } from './components/EvaluationActionModal';
 import { EventsPage } from './components/EventsPage';
 import { AutoInstallModal, showAppNotification } from './components/InstallPrompt';
@@ -410,15 +410,24 @@ export default function App() {
                   </form>
 
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setForceInstallModal(true)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl border bg-white py-3 text-xs font-bold"
+                    <a
+                      href={
+                        normalizeBrWhatsApp(clinic.provider_whatsapp)
+                          ? `https://wa.me/${normalizeBrWhatsApp(clinic.provider_whatsapp)}?text=${encodeURIComponent(
+                              `Olá! Gostaria de solicitar acesso como Fornecedor de Serviços no ${clinic.name}. Meu e-mail de acesso é: ${user.email}`
+                            )}`
+                          : `https://wa.me/?text=${encodeURIComponent(
+                              `Olá! Gostaria de solicitar acesso como Fornecedor de Serviços no ${clinic.name}. Meu e-mail de acesso é: ${user.email}`
+                            )}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl border bg-white py-3 px-2 text-xs font-bold text-center"
                       style={{ borderColor: 'var(--border)' }}
                     >
-                      <Download className="h-3.5 w-3.5" />
-                      Instalar App
-                    </button>
+                      <MessageCircle className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--brand-accent)' }} />
+                      <span className="truncate">Fornecer serviços (Suporte)</span>
+                    </a>
                     <button
                       type="button"
                       onClick={handleLogout}
