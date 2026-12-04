@@ -1,7 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Check, CheckCircle2, CreditCard, QrCode, Receipt, X } from 'lucide-react';
 import { backend } from '../lib/backend';
-import { formatDateBR, formatMoney, type Appointment, type User } from '../types';
+import {
+  calcDepositCents,
+  formatDateBR,
+  formatDateTimeBR,
+  formatMoney,
+  getEffectiveCreditStatus,
+  paidSoFarCents,
+  type Appointment,
+  type User,
+} from '../types';
 
 interface PaymentsPageProps {
   user: User;
@@ -20,26 +29,29 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
   const isStaffOrAdmin = user.role === 'admin' || user.role === 'staff';
 
   const payableAppointments = useMemo(
-    () => appointments.filter((a) => a.type === 'paid' && a.status !== 'cancelled'),
+    () => appointments.filter((a) => a.type === 'paid' && (a.status !== 'cancelled' || (a.deposit_cents || 0) > 0)),
     [appointments]
   );
 
   const paidItems = useMemo(
-    () => payableAppointments.filter((a) => a.payment_status === 'paid'),
+    () => payableAppointments.filter((a) => a.payment_status === 'paid' || a.payment_status === 'deposit_paid'),
     [payableAppointments]
   );
   const unpaidItems = useMemo(
-    () => payableAppointments.filter((a) => a.payment_status !== 'paid'),
+    () => payableAppointments.filter((a) => a.payment_status === 'unpaid' && a.status !== 'cancelled'),
     [payableAppointments]
   );
 
   const totalPaidCents = useMemo(
-    () => paidItems.reduce((acc, a) => acc + (a.amount_cents || 0), 0),
+    () => paidItems.reduce((acc, a) => acc + paidSoFarCents(a), 0),
     [paidItems]
   );
   const totalUnpaidCents = useMemo(
-    () => unpaidItems.reduce((acc, a) => acc + (a.amount_cents || 0), 0),
-    [unpaidItems]
+    () =>
+      payableAppointments
+        .filter((a) => a.status !== 'cancelled')
+        .reduce((acc, a) => acc + Math.max(0, (a.amount_cents || 0) - paidSoFarCents(a)), 0),
+    [payableAppointments]
   );
 
   const filtered = useMemo(() => {
@@ -48,10 +60,14 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
     return payableAppointments;
   }, [payableAppointments, paidItems, unpaidItems, filter]);
 
-  const handleConfirmPayment = async (appt: Appointment, method: 'pix' | 'card') => {
+  const handleConfirmPayment = async (
+    appt: Appointment,
+    method: 'pix' | 'card',
+    kind: 'deposit' | 'full' = 'full'
+  ) => {
     setBusy(true);
     try {
-      await backend.markAppointmentPaid(appt.id, method);
+      await backend.markAppointmentPaid(appt.id, method, kind);
       setPayModalAppt(null);
       await onRefresh();
     } finally {
@@ -152,13 +168,30 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
       ) : (
         <div className="space-y-3.5">
           {filtered.map((appt) => {
-            const isPaid = appt.payment_status === 'paid';
+            const isFullPaid = appt.payment_status === 'paid';
+            const isDepositPaid = appt.payment_status === 'deposit_paid';
+            const isPaidAny = isFullPaid || isDepositPaid;
+            const remainingCents = Math.max(0, (appt.amount_cents || 0) - paidSoFarCents(appt));
+            const effCredit = getEffectiveCreditStatus(appt);
             const methodLabel =
               appt.payment_method === 'pix'
                 ? 'Pix'
                 : appt.payment_method === 'card'
                   ? 'Cartão'
                   : 'A definir';
+
+            const badge =
+              appt.status === 'cancelled'
+                ? effCredit === 'available'
+                  ? { label: `Crédito ${formatMoney(appt.deposit_cents)}`, bg: '#FEF3C7', color: '#92400E', check: false }
+                  : effCredit === 'used'
+                    ? { label: 'Crédito utilizado', bg: '#E3F7ED', color: '#166534', check: true }
+                    : { label: 'Prazo encerrado', bg: '#FFE4E6', color: '#BE123C', check: false }
+                : isFullPaid
+                  ? { label: `Pago total via ${methodLabel}`, bg: '#E3F7ED', color: '#166534', check: true }
+                  : isDepositPaid
+                    ? { label: `Sinal 30% pago via ${methodLabel}`, bg: '#E3F7ED', color: '#166534', check: true }
+                    : { label: 'Aguardando sinal (30%)', bg: '#FEF3C7', color: '#92400E', check: false };
 
             return (
               <article
@@ -183,13 +216,10 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
 
                   <span
                     className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold"
-                    style={{
-                      backgroundColor: isPaid ? '#E3F7ED' : '#FEF3C7',
-                      color: isPaid ? '#166534' : '#92400E',
-                    }}
+                    style={{ backgroundColor: badge.bg, color: badge.color }}
                   >
-                    {isPaid && <Check className="h-3 w-3 stroke-[2.5]" />}
-                    {isPaid ? `Pago via ${methodLabel}` : 'Aguardando pagamento'}
+                    {badge.check && <Check className="h-3 w-3 stroke-[2.5]" />}
+                    {badge.label}
                   </span>
                 </div>
 
@@ -236,28 +266,71 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
                     className="flex items-center justify-between gap-2 py-2.5"
                     style={{ borderColor: 'var(--border)' }}
                   >
-                    <span className="opacity-60">Valor</span>
-                    <span className="font-extrabold" style={{ color: 'var(--brand-accent)' }}>
-                      {formatMoney(appt.amount_cents)}
-                    </span>
+                    <span className="opacity-60">Valor total</span>
+                    <span className="font-bold">{formatMoney(appt.amount_cents)}</span>
                   </div>
+
+                  {isDepositPaid && (
+                    <>
+                      <div
+                        className="flex items-center justify-between gap-2 py-2.5"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <span className="opacity-60">Sinal pago (30%)</span>
+                        <span className="font-extrabold" style={{ color: 'var(--brand-accent)' }}>
+                          {formatMoney(appt.deposit_cents)}
+                        </span>
+                      </div>
+                      {appt.status !== 'cancelled' && (
+                        <div
+                          className="flex items-center justify-between gap-2 py-2.5"
+                          style={{ borderColor: 'var(--border)' }}
+                        >
+                          <span className="opacity-60">Restante (70%)</span>
+                          <span className="font-bold">{formatMoney(remainingCents)}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {appt.status === 'cancelled' && appt.reschedule_deadline && effCredit === 'available' && (
+                    <div
+                      className="flex items-center justify-between gap-2 py-2.5"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <span className="opacity-60">Remarcar até</span>
+                      <span className="font-bold">{formatDateTimeBR(appt.reschedule_deadline)}</span>
+                    </div>
+                  )}
                 </div>
 
-                <div className="pt-0.5">
-                  {isPaid ? (
+                <div className="pt-0.5 space-y-2">
+                  {appt.status !== 'cancelled' && isDepositPaid && isStaffOrAdmin && remainingCents > 0 && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleConfirmPayment(appt, appt.payment_method || 'pix', 'full')}
+                      className="brand-btn w-full inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Confirmar restante ({formatMoney(remainingCents)})
+                    </button>
+                  )}
+
+                  {isPaidAny ? (
                     <button
                       type="button"
                       onClick={() => setReceiptAppt(appt)}
                       className="brand-btn-dark w-full inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
                     >
                       <Receipt className="h-3.5 w-3.5" />
-                      Ver comprovante
+                      {isDepositPaid ? 'Ver comprovante do sinal' : 'Ver comprovante'}
                     </button>
                   ) : isStaffOrAdmin ? (
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => handleConfirmPayment(appt, 'pix')}
+                      onClick={() => handleConfirmPayment(appt, 'pix', 'full')}
                       className="brand-btn w-full inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
@@ -273,7 +346,7 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
                       className="brand-btn w-full inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
                     >
                       <QrCode className="h-3.5 w-3.5" />
-                      Pagar agora ({formatMoney(appt.amount_cents)})
+                      Pagar sinal 30% ({formatMoney(calcDepositCents(appt.amount_cents))})
                     </button>
                   )}
                 </div>
@@ -289,9 +362,10 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
           <div className="w-full max-w-[380px] rounded-[24px] bg-white p-5 text-slate-900 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-sm font-extrabold">Efetuar Pagamento</h3>
+                <h3 className="text-sm font-extrabold">Pagar Sinal de 30%</h3>
                 <p className="text-xs text-slate-500">
-                  {payModalAppt.service_name} · {formatMoney(payModalAppt.amount_cents)}
+                  {payModalAppt.service_name} · Sinal {formatMoney(calcDepositCents(payModalAppt.amount_cents))} (Total{' '}
+                  {formatMoney(payModalAppt.amount_cents)})
                 </p>
               </div>
               <button
@@ -337,7 +411,9 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
                 <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-2xl bg-white border border-slate-200">
                   <QrCode className="h-16 w-16 text-slate-800" />
                 </div>
-                <p className="mt-2.5 text-xs font-bold">{formatMoney(payModalAppt.amount_cents)}</p>
+                <p className="mt-2.5 text-xs font-bold">
+                  Sinal 30%: {formatMoney(calcDepositCents(payModalAppt.amount_cents))}
+                </p>
                 <p className="mt-1 text-[10px] text-slate-500 break-all bg-white rounded-lg p-2 border border-slate-100">
                   00020126580014BR.GOV.BCB.PIX0136wb-studio-beleza-pix
                 </p>
@@ -347,10 +423,10 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
             <button
               type="button"
               disabled={busy}
-              onClick={() => handleConfirmPayment(payModalAppt, chosenMethod)}
+              onClick={() => handleConfirmPayment(payModalAppt, chosenMethod, 'deposit')}
               className="brand-btn w-full rounded-2xl py-3 text-xs font-extrabold"
             >
-              {busy ? 'Confirmando...' : `Confirmar pagamento (${chosenMethod === 'pix' ? 'Pix' : 'Cartão'})`}
+              {busy ? 'Confirmando...' : `Confirmar sinal 30% (${chosenMethod === 'pix' ? 'Pix' : 'Cartão'})`}
             </button>
           </div>
         </div>
@@ -396,12 +472,26 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
                 <span className="text-slate-500">Pagamento</span>
                 <span className="font-bold uppercase">{receiptAppt.payment_method || 'Pix'}</span>
               </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Valor do serviço</span>
+                <span className="font-bold">{formatMoney(receiptAppt.amount_cents)}</span>
+              </div>
               <div className="flex justify-between pt-2 border-t border-slate-200 text-sm">
-                <span className="font-bold">Valor pago</span>
+                <span className="font-bold">
+                  {receiptAppt.payment_status === 'deposit_paid' ? 'Sinal pago (30%)' : 'Valor pago'}
+                </span>
                 <span className="font-extrabold text-emerald-700">
-                  {formatMoney(receiptAppt.amount_cents)}
+                  {formatMoney(paidSoFarCents(receiptAppt))}
                 </span>
               </div>
+              {receiptAppt.payment_status === 'deposit_paid' && receiptAppt.status !== 'cancelled' && (
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">Restante no atendimento (70%)</span>
+                  <span className="font-bold">
+                    {formatMoney(Math.max(0, receiptAppt.amount_cents - receiptAppt.deposit_cents))}
+                  </span>
+                </div>
+              )}
             </div>
 
             <button

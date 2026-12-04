@@ -1,5 +1,10 @@
 import {
+  CANCEL_MIN_HOURS,
+  RESCHEDULE_WINDOW_HOURS,
+  calcDepositCents,
   formatMoney,
+  getEffectiveCreditStatus,
+  hoursUntilAppointment,
   type AbandonedSession,
   type Appointment,
   type AppointmentPhoto,
@@ -49,9 +54,14 @@ interface LocalStore {
     type: 'paid' | 'evaluation';
     execution_mode: 'scheduled' | 'on_the_spot';
     status: 'pending_confirmation' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
-    payment_status: 'paid' | 'unpaid' | 'not_required';
+    payment_status: 'paid' | 'unpaid' | 'not_required' | 'deposit_paid';
     payment_method: 'pix' | 'card' | null;
     amount_cents: number;
+    deposit_cents?: number;
+    cancelled_at?: string | null;
+    reschedule_deadline?: string | null;
+    credit_status?: 'none' | 'available' | 'used' | 'expired';
+    rescheduled_from_id?: number | null;
     confirmed_via_whatsapp: boolean;
     confirmed_at: string | null;
     reminder_2h_sent: boolean;
@@ -284,17 +294,30 @@ function buildBookingMessages(params: {
     type: 'paid' | 'evaluation';
     payment_status: string;
     amount_cents: number;
+    deposit_cents?: number;
   };
 }) {
   const { clinic, client, staff, service, appointment } = params;
   const firstName = client.name.split(' ')[0];
+  const deposit = appointment.deposit_cents || 0;
+  const remaining = Math.max(0, appointment.amount_cents - deposit);
+  const paymentLine =
+    appointment.payment_status === 'paid'
+      ? `Pago (${formatMoney(appointment.amount_cents)})`
+      : appointment.payment_status === 'deposit_paid'
+        ? `Sinal 30% pago (${formatMoney(deposit)}) • Restante no atendimento: ${formatMoney(remaining)}`
+        : `A pagar (${formatMoney(appointment.amount_cents)})`;
+  const policyLine =
+    appointment.payment_status === 'deposit_paid'
+      ? `\n\nℹ️ Cancelamento pelo app com no mínimo ${CANCEL_MIN_HOURS}h de antecedência. O sinal vira crédito e você tem ${RESCHEDULE_WINDOW_HOURS}h para remarcar.`
+      : '';
 
   const clientBody =
     appointment.type === 'evaluation'
       ? `Olá ${firstName}! ✨ Recebemos seu agendamento de *${service.name}* (Avaliação Presencial gratuita) na ${clinic.name}.\n\n📅 Data: ${appointment.date}\n⏰ Horário: ${appointment.start_time} às ${appointment.end_time}\n👩‍⚕️ Responsável: ${staff.name}\n📍 Endereço: ${clinic.address}\n🗺️ Google Maps: ${clinic.google_maps_url}\n\nPara confirmar sua presença no sistema, responda *CONFIRMAR*.`
-      : `Olá ${firstName}! ✨ Seu agendamento de *${service.name}* na ${clinic.name} foi registrado!\n\n📅 Data: ${appointment.date}\n⏰ Horário: ${appointment.start_time} às ${appointment.end_time}\n👩‍⚕️ Responsável: ${staff.name}\n💳 Pagamento: ${appointment.payment_status === 'paid' ? `Pago (${formatMoney(appointment.amount_cents)})` : formatMoney(appointment.amount_cents)}\n📍 Endereço: ${clinic.address}\n\nPara confirmar seu comparecimento, responda *CONFIRMAR*.`;
+      : `Olá ${firstName}! ✨ Seu agendamento de *${service.name}* na ${clinic.name} foi registrado!\n\n📅 Data: ${appointment.date}\n⏰ Horário: ${appointment.start_time} às ${appointment.end_time}\n👩‍⚕️ Responsável: ${staff.name}\n💳 Pagamento: ${paymentLine}\n📍 Endereço: ${clinic.address}${policyLine}\n\nPara confirmar seu comparecimento, responda *CONFIRMAR*.`;
 
-  const providerBody = `📋 *Novo Agendamento Recebido*\nCliente: ${client.name} (${client.phone || 'Sem WhatsApp'})\nTipo: ${appointment.type === 'evaluation' ? 'Avaliação Presencial (Sem pagamento)' : 'Agendamento com Pagamento Prévio'}\nCategoria: ${service.category_name}\nServiço: ${service.name}\nResponsável: ${staff.name}\nData/Hora: ${appointment.date} • ${appointment.start_time} às ${appointment.end_time}\nValor: ${appointment.type === 'evaluation' ? 'Gratuito' : formatMoney(appointment.amount_cents)}`;
+  const providerBody = `📋 *Novo Agendamento Recebido*\nCliente: ${client.name} (${client.phone || 'Sem WhatsApp'})\nTipo: ${appointment.type === 'evaluation' ? 'Avaliação Presencial (Sem pagamento)' : 'Agendamento com Pagamento Prévio (sinal 30%)'}\nCategoria: ${service.category_name}\nServiço: ${service.name}\nResponsável: ${staff.name}\nData/Hora: ${appointment.date} • ${appointment.start_time} às ${appointment.end_time}\nValor: ${appointment.type === 'evaluation' ? 'Gratuito' : `${formatMoney(appointment.amount_cents)} • ${paymentLine}`}`;
 
   return { clientBody, providerBody };
 }
@@ -879,6 +902,11 @@ export const backend = {
 
       return (data || []).map((row: any) => ({
         ...row,
+        deposit_cents: row.deposit_cents ?? 0,
+        cancelled_at: row.cancelled_at ?? null,
+        reschedule_deadline: row.reschedule_deadline ?? null,
+        credit_status: getEffectiveCreditStatus(row),
+        rescheduled_from_id: row.rescheduled_from_id ?? null,
         client_name: row.client?.name || 'Cliente',
         client_email: row.client?.email || '',
         client_phone: row.client?.phone || '',
@@ -915,6 +943,11 @@ export const backend = {
         const photos = store.photos.filter((p) => p.appointment_id === a.id);
         return {
           ...a,
+          deposit_cents: a.deposit_cents ?? 0,
+          cancelled_at: a.cancelled_at ?? null,
+          reschedule_deadline: a.reschedule_deadline ?? null,
+          credit_status: getEffectiveCreditStatus(a),
+          rescheduled_from_id: a.rescheduled_from_id ?? null,
           client_name: client?.name || 'Cliente',
           client_email: client?.email || '',
           client_phone: client?.phone || '',
@@ -946,6 +979,7 @@ export const backend = {
       type: 'paid' | 'evaluation';
       paymentMethod: 'pix' | 'card' | null;
       notes?: string;
+      creditFromId?: number;
     }
   ): Promise<Appointment> {
     const services = await this.getServices();
@@ -958,6 +992,45 @@ export const backend = {
       payload.type === 'evaluation' || service.is_evaluation ? 'evaluation' : 'paid';
     const clinic = await this.getClinic();
     const staffMember = service.staff.find((s) => s.id === payload.staffId) || { name: 'Profissional' };
+
+    // Remarcação com crédito do sinal de um agendamento cancelado
+    let creditOrigin: { id: number; deposit_cents: number; payment_method: 'pix' | 'card' | null } | null = null;
+    if (payload.creditFromId) {
+      const origin = await this.getRawAppointment(payload.creditFromId);
+      if (!origin || origin.client_id !== user.id) throw new Error('Agendamento de origem não encontrado.');
+      if (getEffectiveCreditStatus(origin) !== 'available') {
+        throw new Error('O prazo de 24h para remarcar com o crédito terminou. Entre em contato com o Studio.');
+      }
+      creditOrigin = {
+        id: origin.id,
+        deposit_cents: origin.deposit_cents || 0,
+        payment_method: origin.payment_method || null,
+      };
+    }
+
+    let paymentStatus: 'paid' | 'unpaid' | 'not_required' | 'deposit_paid' = 'not_required';
+    let depositCents = 0;
+    let paymentMethod: 'pix' | 'card' | null = null;
+    if (bookingType === 'paid') {
+      if (creditOrigin) {
+        paymentStatus = 'deposit_paid';
+        depositCents = creditOrigin.deposit_cents;
+        paymentMethod = creditOrigin.payment_method || 'pix';
+      } else if (payload.paymentMethod) {
+        paymentStatus = 'deposit_paid';
+        depositCents = calcDepositCents(service.price_cents);
+        paymentMethod = payload.paymentMethod;
+      } else {
+        paymentStatus = 'unpaid';
+      }
+    }
+    const amountCents = bookingType === 'evaluation' ? 0 : service.price_cents;
+    const finalNotes = [
+      (payload.notes || '').trim(),
+      creditOrigin ? `Remarcado do agendamento #${creditOrigin.id} (sinal reaproveitado)` : '',
+    ]
+      .filter(Boolean)
+      .join(' • ');
 
     if (isSupabaseConfigured && supabase) {
       const { data: created, error } = await supabase
@@ -972,14 +1045,20 @@ export const backend = {
           type: bookingType,
           execution_mode: 'scheduled',
           status: 'pending_confirmation',
-          payment_status: bookingType === 'evaluation' ? 'not_required' : 'paid',
-          payment_method: bookingType === 'paid' ? payload.paymentMethod || 'pix' : null,
-          amount_cents: bookingType === 'evaluation' ? 0 : service.price_cents,
-          notes: (payload.notes || '').trim(),
+          payment_status: paymentStatus,
+          payment_method: paymentMethod,
+          amount_cents: amountCents,
+          deposit_cents: depositCents,
+          rescheduled_from_id: creditOrigin?.id ?? null,
+          notes: finalNotes,
         })
         .select('*')
         .single();
       if (error) throw new Error(error.message);
+
+      if (creditOrigin) {
+        await supabase.from('appointments').update({ credit_status: 'used' }).eq('id', creditOrigin.id);
+      }
 
       await supabase
         .from('abandoned_sessions')
@@ -1037,18 +1116,27 @@ export const backend = {
       type: bookingType,
       execution_mode: 'scheduled' as const,
       status: 'pending_confirmation' as const,
-      payment_status: (bookingType === 'evaluation' ? 'not_required' : 'paid') as 'paid' | 'not_required',
-      payment_method: bookingType === 'paid' ? payload.paymentMethod || 'pix' : null,
-      amount_cents: bookingType === 'evaluation' ? 0 : service.price_cents,
+      payment_status: paymentStatus,
+      payment_method: paymentMethod,
+      amount_cents: amountCents,
+      deposit_cents: depositCents,
+      cancelled_at: null,
+      reschedule_deadline: null,
+      credit_status: 'none' as const,
+      rescheduled_from_id: creditOrigin?.id ?? null,
       confirmed_via_whatsapp: false,
       confirmed_at: null,
       reminder_2h_sent: false,
       parent_appointment_id: null,
       evaluation_outcome: null,
-      notes: (payload.notes || '').trim(),
+      notes: finalNotes,
       created_at: new Date().toISOString(),
     };
     store.appointments.push(appt);
+    if (creditOrigin) {
+      const originRow = store.appointments.find((a) => a.id === creditOrigin!.id);
+      if (originRow) originRow.credit_status = 'used';
+    }
 
     store.abandoned_sessions.forEach((s) => {
       if (s.client_id === user.id && s.status === 'active') s.status = 'converted';
@@ -1094,16 +1182,81 @@ export const backend = {
     return list.find((a) => a.id === apptId)!;
   },
 
-  async cancelAppointment(id: number): Promise<void> {
+  async getRawAppointment(id: number): Promise<{
+    id: number;
+    client_id: string;
+    date: string;
+    start_time: string;
+    status: string;
+    payment_status: string;
+    payment_method: 'pix' | 'card' | null;
+    deposit_cents: number;
+    credit_status: 'none' | 'available' | 'used' | 'expired';
+    reschedule_deadline: string | null;
+  } | null> {
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.from('appointments').update({ status: 'cancelled' }).eq('id', id);
+      const { data, error } = await supabase.from('appointments').select('*').eq('id', id).maybeSingle();
       if (error) throw new Error(error.message);
-      return;
+      if (!data) return null;
+      return {
+        ...data,
+        deposit_cents: data.deposit_cents ?? 0,
+        credit_status: data.credit_status ?? 'none',
+        reschedule_deadline: data.reschedule_deadline ?? null,
+      };
     }
-    const store = getLocalStore();
-    const appt = store.appointments.find((a) => a.id === id);
-    if (appt) appt.status = 'cancelled';
-    saveLocalStore(store);
+    const row = getLocalStore().appointments.find((a) => a.id === id);
+    if (!row) return null;
+    return {
+      ...row,
+      deposit_cents: row.deposit_cents ?? 0,
+      credit_status: row.credit_status ?? 'none',
+      reschedule_deadline: row.reschedule_deadline ?? null,
+    };
+  },
+
+  /**
+   * Cancela um agendamento aplicando a política:
+   * - Cliente com sinal pago só cancela com no mínimo 24h de antecedência.
+   * - Sinal pago vira crédito com 24h para remarcar.
+   */
+  async cancelAppointment(
+    user: User,
+    id: number
+  ): Promise<{ creditAvailable: boolean; creditCents: number; deadline: string | null }> {
+    const row = await this.getRawAppointment(id);
+    if (!row) throw new Error('Agendamento não encontrado.');
+
+    const hasDeposit =
+      (row.payment_status === 'deposit_paid' || row.payment_status === 'paid') && (row.deposit_cents || 0) > 0;
+
+    if (user.role === 'client' && hasDeposit && hoursUntilAppointment(row) < CANCEL_MIN_HOURS) {
+      throw new Error(
+        `Cancelamentos com sinal pago só podem ser feitos com no mínimo ${CANCEL_MIN_HOURS}h de antecedência. Entre em contato com o Studio.`
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const deadline = hasDeposit
+      ? new Date(Date.now() + RESCHEDULE_WINDOW_HOURS * 3_600_000).toISOString()
+      : null;
+    const update = {
+      status: 'cancelled' as const,
+      cancelled_at: nowIso,
+      ...(hasDeposit ? { credit_status: 'available' as const, reschedule_deadline: deadline } : {}),
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('appointments').update(update).eq('id', id);
+      if (error) throw new Error(error.message);
+    } else {
+      const store = getLocalStore();
+      const appt = store.appointments.find((a) => a.id === id);
+      if (appt) Object.assign(appt, update);
+      saveLocalStore(store);
+    }
+
+    return { creditAvailable: hasDeposit, creditCents: hasDeposit ? row.deposit_cents : 0, deadline };
   },
 
   // ---------------- EVALUATION ACTION ----------------
@@ -1861,12 +2014,26 @@ export const backend = {
   },
 
   // ---------------- PAGAMENTOS & EVENTOS ----------------
-  async markAppointmentPaid(appointmentId: number, paymentMethod: 'pix' | 'card'): Promise<void> {
+  async markAppointmentPaid(
+    appointmentId: number,
+    paymentMethod: 'pix' | 'card',
+    kind: 'deposit' | 'full' = 'full'
+  ): Promise<void> {
     if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase
-        .from('appointments')
-        .update({ payment_status: 'paid', payment_method: paymentMethod })
-        .eq('id', appointmentId);
+      let update: Record<string, any> = { payment_status: 'paid', payment_method: paymentMethod };
+      if (kind === 'deposit') {
+        const { data: row } = await supabase
+          .from('appointments')
+          .select('amount_cents')
+          .eq('id', appointmentId)
+          .single();
+        update = {
+          payment_status: 'deposit_paid',
+          payment_method: paymentMethod,
+          deposit_cents: calcDepositCents(row?.amount_cents || 0),
+        };
+      }
+      const { error } = await supabase.from('appointments').update(update).eq('id', appointmentId);
       if (error) throw new Error(error.message);
       return;
     }
@@ -1874,7 +2041,12 @@ export const backend = {
     const store = getLocalStore();
     const row = store.appointments.find((a) => a.id === appointmentId);
     if (!row) throw new Error('Agendamento não encontrado.');
-    row.payment_status = 'paid';
+    if (kind === 'deposit') {
+      row.payment_status = 'deposit_paid';
+      row.deposit_cents = calcDepositCents(row.amount_cents);
+    } else {
+      row.payment_status = 'paid';
+    }
     row.payment_method = paymentMethod;
     saveLocalStore(store);
   },

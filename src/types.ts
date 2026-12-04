@@ -86,9 +86,14 @@ export interface Appointment {
   type: 'paid' | 'evaluation';
   execution_mode: 'scheduled' | 'on_the_spot';
   status: 'pending_confirmation' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
-  payment_status: 'paid' | 'unpaid' | 'not_required';
+  payment_status: 'paid' | 'unpaid' | 'not_required' | 'deposit_paid';
   payment_method: 'pix' | 'card' | null;
   amount_cents: number;
+  deposit_cents: number;
+  cancelled_at: string | null;
+  reschedule_deadline: string | null;
+  credit_status: 'none' | 'available' | 'used' | 'expired';
+  rescheduled_from_id: number | null;
   confirmed_via_whatsapp: boolean;
   confirmed_at: string | null;
   reminder_2h_sent: boolean;
@@ -207,6 +212,42 @@ export interface ProductOrder {
   delivery_mode: 'pickup' | 'delivery';
   notes: string;
   created_at: string;
+}
+
+// Regras de negócio: sinal do pagamento prévio e política de cancelamento
+export const DEPOSIT_RATE = 0.3;
+export const CANCEL_MIN_HOURS = 24;
+export const RESCHEDULE_WINDOW_HOURS = 24;
+
+export function calcDepositCents(priceCents: number): number {
+  return Math.round((priceCents || 0) * DEPOSIT_RATE);
+}
+
+export function hoursUntilAppointment(appt: { date: string; start_time: string }): number {
+  const start = new Date(`${appt.date}T${appt.start_time}:00`);
+  return (start.getTime() - Date.now()) / 3_600_000;
+}
+
+export function getEffectiveCreditStatus(appt: {
+  credit_status?: Appointment['credit_status'];
+  reschedule_deadline?: string | null;
+}): Appointment['credit_status'] {
+  const status = appt.credit_status || 'none';
+  if (status === 'available' && appt.reschedule_deadline && new Date(appt.reschedule_deadline).getTime() < Date.now()) {
+    return 'expired';
+  }
+  return status;
+}
+
+export function paidSoFarCents(appt: Pick<Appointment, 'payment_status' | 'amount_cents' | 'deposit_cents'>): number {
+  if (appt.payment_status === 'paid') return appt.amount_cents || 0;
+  if (appt.payment_status === 'deposit_paid') return appt.deposit_cents || 0;
+  return 0;
+}
+
+export function formatDateTimeBR(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} às ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 export function formatMoney(cents: number): string {

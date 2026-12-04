@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { backend } from '../lib/backend';
 import {
+  calcDepositCents,
   formatDateBR,
   formatMoney,
   type Appointment,
@@ -62,11 +63,19 @@ export function buildBookingConfirmationMessage(appt: Appointment, clinicName: s
   const modalidade =
     appt.type === 'evaluation'
       ? 'Avaliação Presencial Gratuita'
-      : `${appt.payment_status === 'paid' ? 'Pago' : 'A pagar'} (${formatMoney(appt.amount_cents)})`;
+      : appt.payment_status === 'paid'
+        ? `Pago (${formatMoney(appt.amount_cents)})`
+        : appt.payment_status === 'deposit_paid'
+          ? `Sinal 30% pago (${formatMoney(appt.deposit_cents)}) • Restante ${formatMoney(
+              Math.max(0, appt.amount_cents - appt.deposit_cents)
+            )} no atendimento`
+          : `A pagar (${formatMoney(appt.amount_cents)})`;
 
   return [
     `CONFIRMAR AGENDAMENTO #${appt.id}`,
-    `Olá! Acabei de agendar no ${clinicName}:`,
+    appt.rescheduled_from_id
+      ? `Olá! Remarquei meu atendimento (antes #${appt.rescheduled_from_id}) no ${clinicName}:`
+      : `Olá! Acabei de agendar no ${clinicName}:`,
     `• Serviço: ${appt.service_name}`,
     `• Data: ${formatDateBR(appt.date)}`,
     `• Horário: ${appt.start_time} às ${appt.end_time}`,
@@ -309,7 +318,7 @@ export function BookingHome({
         <h2 className="text-[15px] font-extrabold">Como prefere agendar?</h2>
         <p className="mt-1 text-xs opacity-65">
           {mode === 'paid'
-            ? 'Pagamento prévio garante seu horário na hora.'
+            ? 'Sinal de 30% garante seu horário. O restante é pago no atendimento.'
             : 'Avaliação presencial gratuita no studio.'}
         </p>
 
@@ -847,7 +856,7 @@ export function BookingHome({
               {submitting
                 ? 'Agendando...'
                 : mode === 'paid' && requireUpfront
-                  ? `Continuar (${formatMoney(bookingModalService.price_cents)})`
+                  ? `Continuar · Sinal 30% (${formatMoney(calcDepositCents(bookingModalService.price_cents))})`
                   : 'Confirmar Agendamento'}
             </button>
           </div>
@@ -910,9 +919,9 @@ export function BookingHome({
           <div className="w-full max-w-[390px] rounded-[24px] bg-white p-5 text-slate-900 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-sm font-extrabold">Pagamento Prévio</h3>
+                <h3 className="text-sm font-extrabold">Sinal de 30% · Pagamento Prévio</h3>
                 <p className="text-xs text-slate-500">
-                  {activeBookingService.name} • {formatMoney(activeBookingService.price_cents)}
+                  {activeBookingService.name} • Total {formatMoney(activeBookingService.price_cents)}
                 </p>
               </div>
               <button
@@ -923,6 +932,32 @@ export function BookingHome({
                 <X className="h-5 w-5" />
               </button>
             </div>
+
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-1 divide-y divide-slate-200 text-xs">
+              <div className="flex items-center justify-between py-2">
+                <span className="text-slate-500">Valor do serviço</span>
+                <span className="font-bold">{formatMoney(activeBookingService.price_cents)}</span>
+              </div>
+              <div className="flex items-center justify-between py-2">
+                <span className="font-bold">Sinal agora (30%)</span>
+                <span className="font-extrabold" style={{ color: 'var(--brand-accent)' }}>
+                  {formatMoney(calcDepositCents(activeBookingService.price_cents))}
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-2">
+                <span className="text-slate-500">Restante no atendimento (70%)</span>
+                <span className="font-bold">
+                  {formatMoney(
+                    activeBookingService.price_cents - calcDepositCents(activeBookingService.price_cents)
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <p className="mt-2.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[10.5px] leading-relaxed text-amber-900">
+              Cancelamento pelo app com no mínimo <strong>24h de antecedência</strong>. O sinal não é perdido: vira
+              crédito e você tem <strong>24h para remarcar</strong> outro dia ou horário.
+            </p>
 
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button
@@ -958,7 +993,9 @@ export function BookingHome({
                 <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-2xl bg-white border border-slate-200">
                   <QrCode className="h-16 w-16 text-slate-800" />
                 </div>
-                <p className="mt-2.5 text-xs font-bold">{formatMoney(activeBookingService.price_cents)}</p>
+                <p className="mt-2.5 text-xs font-bold">
+                  Sinal: {formatMoney(calcDepositCents(activeBookingService.price_cents))}
+                </p>
                 <p className="mt-1 text-[10px] text-slate-500 break-all bg-white rounded-lg p-2 border border-slate-100">
                   00020126580014BR.GOV.BCB.PIX0136wb-studio-beleza-pix
                 </p>
@@ -1004,7 +1041,7 @@ export function BookingHome({
               onClick={() => submitBooking(paymentMethod)}
               className="brand-btn mt-4 w-full rounded-2xl py-3 text-xs font-extrabold"
             >
-              {submitting ? 'Processando...' : 'Confirmar Pagamento e Agendar'}
+              {submitting ? 'Processando...' : 'Pagar sinal e agendar'}
             </button>
           </div>
         </div>

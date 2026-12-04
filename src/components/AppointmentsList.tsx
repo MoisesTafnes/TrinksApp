@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  CalendarClock,
   Camera,
   Check,
   ExternalLink,
@@ -10,12 +11,27 @@ import {
   XCircle,
 } from 'lucide-react';
 import { backend } from '../lib/backend';
-import { formatDateBR, formatMoney, type Appointment, type User } from '../types';
+import {
+  CANCEL_MIN_HOURS,
+  RESCHEDULE_WINDOW_HOURS,
+  formatDateBR,
+  formatDateTimeBR,
+  formatMoney,
+  getEffectiveCreditStatus,
+  hoursUntilAppointment,
+  type Appointment,
+  type Service,
+  type User,
+} from '../types';
+import { WhatsAppSymbolSvg } from './AdminPanel';
 import { normalizeBrWhatsApp } from './BookingHome';
+import { RescheduleModal } from './RescheduleModal';
 
 interface AppointmentsListProps {
   user: User;
+  clinicName: string;
   clinicWhatsapp: string;
+  services: Service[];
   appointments: Appointment[];
   onRefresh: () => Promise<void>;
   onOpenEvaluationAction: (appt: Appointment) => void;
@@ -24,7 +40,9 @@ interface AppointmentsListProps {
 
 export function AppointmentsList({
   user,
+  clinicName,
   clinicWhatsapp,
+  services,
   appointments,
   onRefresh,
   onOpenEvaluationAction,
@@ -33,6 +51,9 @@ export function AppointmentsList({
   const [filter, setFilter] = useState<'all' | 'pending_confirmation' | 'confirmed' | 'evaluation' | 'completed'>('all');
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirmCancelAppt, setConfirmCancelAppt] = useState<Appointment | null>(null);
+  const [blockedCancelAppt, setBlockedCancelAppt] = useState<Appointment | null>(null);
+  const [rescheduleAppt, setRescheduleAppt] = useState<Appointment | null>(null);
+  const [cancelError, setCancelError] = useState('');
 
   const isStaffOrAdmin = user.role === 'admin' || user.role === 'staff';
   const clinicDigits = normalizeBrWhatsApp(clinicWhatsapp);
@@ -57,15 +78,38 @@ export function AppointmentsList({
 
   const handleConfirmCancel = async () => {
     if (!confirmCancelAppt) return;
-    const id = confirmCancelAppt.id;
-    setBusyId(id);
+    const target = confirmCancelAppt;
+    setBusyId(target.id);
+    setCancelError('');
     try {
-      await backend.cancelAppointment(id);
+      const res = await backend.cancelAppointment(user, target.id);
       setConfirmCancelAppt(null);
       await onRefresh();
+      if (res.creditAvailable) {
+        setRescheduleAppt({
+          ...target,
+          status: 'cancelled',
+          credit_status: 'available',
+          reschedule_deadline: res.deadline,
+        });
+      }
+    } catch (err) {
+      setCancelError(err instanceof Error ? err.message : 'Não foi possível cancelar o agendamento.');
     } finally {
       setBusyId(null);
     }
+  };
+
+  const handleRequestCancel = (appt: Appointment) => {
+    const hasDeposit =
+      (appt.payment_status === 'deposit_paid' || appt.payment_status === 'paid') &&
+      (appt.deposit_cents || 0) > 0;
+    if (user.role === 'client' && hasDeposit && hoursUntilAppointment(appt) < CANCEL_MIN_HOURS) {
+      setBlockedCancelAppt(appt);
+      return;
+    }
+    setCancelError('');
+    setConfirmCancelAppt(appt);
   };
 
   const statusInfo = (appt: Appointment) => {
@@ -192,6 +236,14 @@ export function AppointmentsList({
               ? `https://wa.me/${clinicDigits}?text=${encodeURIComponent(confirmMessage)}`
               : `https://wa.me/?text=${encodeURIComponent(confirmMessage)}`;
 
+            const effCredit = getEffectiveCreditStatus(appt);
+            const remainingCents = Math.max(0, (appt.amount_cents || 0) - (appt.deposit_cents || 0));
+            const blockedContactMsg = `Olá! Preciso falar sobre o agendamento #${appt.id} (${appt.service_name} em ${formatDateBR(appt.date)} às ${appt.start_time}), pois faltam menos de ${CANCEL_MIN_HOURS}h.`;
+            const expiredContactMsg = `Olá! O prazo de ${RESCHEDULE_WINDOW_HOURS}h para remarcar o agendamento cancelado #${appt.id} (${appt.service_name}) encerrou. Gostaria de verificar com o Studio.`;
+            const expiredContactHref = clinicDigits
+              ? `https://wa.me/${clinicDigits}?text=${encodeURIComponent(expiredContactMsg)}`
+              : `https://wa.me/?text=${encodeURIComponent(expiredContactMsg)}`;
+
             return (
               <article
                 key={appt.id}
@@ -225,6 +277,12 @@ export function AppointmentsList({
                   {appt.execution_mode === 'on_the_spot' && (
                     <span className="rounded-full bg-purple-100 px-2.5 py-1 text-[10px] font-bold text-purple-800">
                       Na hora
+                    </span>
+                  )}
+
+                  {appt.rescheduled_from_id && (
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
+                      Remarcado do #{appt.rescheduled_from_id}
                     </span>
                   )}
                 </div>
@@ -283,9 +341,23 @@ export function AppointmentsList({
                     <span className="font-bold text-right">
                       {appt.type === 'evaluation'
                         ? 'Avaliação gratuita'
-                        : `${appt.payment_status === 'paid' ? 'Pago' : 'A pagar'} · ${formatMoney(appt.amount_cents)}`}
+                        : appt.payment_status === 'deposit_paid'
+                          ? `Sinal 30% pago · ${formatMoney(appt.deposit_cents)}`
+                          : appt.payment_status === 'paid'
+                            ? `Pago · ${formatMoney(appt.amount_cents)}`
+                            : `A pagar · ${formatMoney(appt.amount_cents)}`}
                     </span>
                   </div>
+
+                  {appt.type !== 'evaluation' && appt.payment_status === 'deposit_paid' && remainingCents > 0 && (
+                    <div
+                      className="flex items-center justify-between gap-2 py-2.5"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <span className="opacity-60">Restante no atendimento</span>
+                      <span className="font-bold text-right">{formatMoney(remainingCents)}</span>
+                    </div>
+                  )}
                 </div>
 
                 {appt.notes && (
@@ -305,6 +377,50 @@ export function AppointmentsList({
                     Ver endereço no Google Maps
                     <ExternalLink className="h-3 w-3" />
                   </a>
+                )}
+
+                {appt.status === 'cancelled' && (appt.deposit_cents || 0) > 0 && (
+                  <>
+                    {effCredit === 'available' && (
+                      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 space-y-2 text-center">
+                        <p className="text-[11px] font-bold text-amber-950">
+                          Crédito de {formatMoney(appt.deposit_cents)} disponível para remarcar até{' '}
+                          {appt.reschedule_deadline ? formatDateTimeBR(appt.reschedule_deadline) : `${RESCHEDULE_WINDOW_HOURS}h`}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setRescheduleAppt(appt)}
+                          className="brand-btn w-full inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-extrabold"
+                        >
+                          <CalendarClock className="h-3.5 w-3.5" />
+                          Remarcar agora
+                        </button>
+                      </div>
+                    )}
+
+                    {effCredit === 'expired' && (
+                      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3 space-y-2 text-center">
+                        <p className="text-[11px] font-bold text-rose-900">
+                          Prazo de {RESCHEDULE_WINDOW_HOURS}h para remarcação encerrado — entre em contato com o Studio.
+                        </p>
+                        <a
+                          href={expiredContactHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#25D366] text-white py-2.5 text-xs font-extrabold"
+                        >
+                          <WhatsAppSymbolSvg className="h-3.5 w-3.5" />
+                          Entrar em contato
+                        </a>
+                      </div>
+                    )}
+
+                    {effCredit === 'used' && (
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-center text-[11px] font-bold text-emerald-900">
+                        Remarcado — sinal de {formatMoney(appt.deposit_cents)} reaproveitado
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {appt.evaluation_outcome && (
@@ -381,7 +497,8 @@ export function AppointmentsList({
                     <button
                       type="button"
                       disabled={busyId === appt.id}
-                      onClick={() => setConfirmCancelAppt(appt)}
+                      onClick={() => handleRequestCancel(appt)}
+                      data-blocked-msg={blockedContactMsg}
                       className="inline-flex items-center justify-center gap-1.5 rounded-2xl border bg-white px-5 py-3 text-xs font-bold transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
                       style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                     >
@@ -415,6 +532,19 @@ export function AppointmentsList({
                 </strong>{' '}
                 com {confirmCancelAppt.staff_name}?
               </p>
+              {(confirmCancelAppt.payment_status === 'deposit_paid' || confirmCancelAppt.payment_status === 'paid') &&
+                (confirmCancelAppt.deposit_cents || 0) > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-950 leading-relaxed mt-2">
+                    Seu sinal de <strong>{formatMoney(confirmCancelAppt.deposit_cents)}</strong> vira crédito e você
+                    terá <strong>{RESCHEDULE_WINDOW_HOURS}h após o cancelamento</strong> para remarcar outra data ou
+                    horário.
+                  </div>
+                )}
+              {cancelError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-[11px] font-semibold text-rose-700 mt-2">
+                  {cancelError}
+                </div>
+              )}
             </div>
 
             <div className="flex gap-2.5 pt-1">
@@ -437,6 +567,75 @@ export function AppointmentsList({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Popup Cancelamento Indisponível (< 24h) */}
+      {blockedCancelAppt && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm"
+          onClick={() => setBlockedCancelAppt(null)}
+        >
+          <div
+            className="w-full max-w-[360px] rounded-[24px] bg-white p-5 text-center text-slate-900 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-base font-extrabold">Cancelamento indisponível</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Faltam menos de <strong>{CANCEL_MIN_HOURS}h</strong> para o atendimento{' '}
+                <strong>#{blockedCancelAppt.id}</strong> ({blockedCancelAppt.service_name}). Cancelamentos pelo app com
+                sinal pago exigem no mínimo {CANCEL_MIN_HOURS}h de antecedência. Entre em contato com o Studio.
+              </p>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <a
+                href={
+                  clinicDigits
+                    ? `https://wa.me/${clinicDigits}?text=${encodeURIComponent(
+                        `Olá! Preciso falar sobre meu agendamento #${blockedCancelAppt.id} (${blockedCancelAppt.service_name} em ${formatDateBR(blockedCancelAppt.date)} às ${blockedCancelAppt.start_time}), pois faltam menos de ${CANCEL_MIN_HOURS}h.`
+                      )}`
+                    : `https://wa.me/?text=${encodeURIComponent(
+                        `Olá! Preciso falar sobre meu agendamento #${blockedCancelAppt.id} (${blockedCancelAppt.service_name}).`
+                      )}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] hover:bg-[#1FB858] py-3 text-xs font-extrabold text-white shadow"
+              >
+                <WhatsAppSymbolSvg className="h-4 w-4" />
+                Falar com o Studio no WhatsApp
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={() => setBlockedCancelAppt(null)}
+                className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Remarcação com Crédito */}
+      {rescheduleAppt && (
+        <RescheduleModal
+          user={user}
+          appointment={rescheduleAppt}
+          service={services.find((s) => s.id === rescheduleAppt.service_id)}
+          clinicName={clinicName}
+          clinicWhatsapp={clinicWhatsapp}
+          onClose={() => setRescheduleAppt(null)}
+          onRescheduled={async () => {
+            await onRefresh();
+          }}
+        />
       )}
     </div>
   );

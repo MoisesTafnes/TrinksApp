@@ -240,7 +240,9 @@ export default function App() {
           {activeTab === 'appointments' && (
             <AppointmentsList
               user={user}
+              clinicName={clinic.name}
               clinicWhatsapp={clinic.provider_whatsapp}
+              services={services}
               appointments={appointments}
               onRefresh={() => loadAppointments(user)}
               onOpenEvaluationAction={(appt) => setEvalModalAppt(appt)}
