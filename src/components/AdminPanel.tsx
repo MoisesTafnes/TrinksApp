@@ -256,6 +256,7 @@ export function AdminPanel({
   );
   const [svcPhotos, setSvcPhotos] = useState<string[]>([]);
   const [uploadingSvcPhoto, setUploadingSvcPhoto] = useState(false);
+  const [serviceFeedback, setServiceFeedback] = useState('');
 
   // Estado WPPConnect QR Code & Voz GestVez (sempre monitorado no Perfil)
   const [wppStatus, setWppStatus] = useState<WhatsAppAgentStatus | null>(null);
@@ -630,7 +631,10 @@ export function AdminPanel({
         photos: svcPhotos,
         staff_ids: assignedStaff,
       });
-      notify(editingServiceId ? 'Serviço atualizado com sucesso!' : 'Serviço cadastrado com sucesso!');
+      const msg = editingServiceId ? 'Serviço atualizado com sucesso!' : 'Serviço cadastrado com sucesso!';
+      notify(msg);
+      setServiceFeedback(msg);
+      setTimeout(() => setServiceFeedback(''), 4500);
       resetServiceForm();
       setServiceFormOpen(false);
       await onRefreshAll();
@@ -1258,6 +1262,12 @@ export function AdminPanel({
               {editingServiceId ? 'Salvar Alterações' : 'Cadastrar Serviço'}
             </button>
           </form>
+        )}
+
+        {serviceFeedback && (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-extrabold text-emerald-800 text-center shadow-xs">
+            {serviceFeedback}
+          </div>
         )}
 
         {services.length === 0 ? (

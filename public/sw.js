@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wb-studio-pwa-v8';
+const CACHE_NAME = 'wb-studio-pwa-v9';
 const ASSETS = [
   '/',
   '/index.html',
@@ -68,8 +68,13 @@ self.addEventListener('fetch', (e) => {
   ) {
     return;
   }
+  const fetchReq =
+    e.request.mode === 'navigate'
+      ? new Request(e.request, { cache: 'no-store' })
+      : e.request;
+
   e.respondWith(
-    fetch(e.request)
+    fetch(fetchReq)
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();

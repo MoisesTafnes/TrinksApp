@@ -25,7 +25,7 @@ export function EvaluationActionModal({
 }: EvaluationActionModalProps) {
   const procedureServices = useMemo(() => services.filter((s) => !s.is_evaluation), [services]);
 
-  const [mode, setMode] = useState<'reschedule' | 'on_the_spot'>('reschedule');
+  const [mode, setMode] = useState<'reschedule' | 'on_the_spot'>('on_the_spot');
   const [serviceId, setServiceId] = useState<number>(procedureServices[0]?.id ?? 0);
   const [staffId, setStaffId] = useState<string>(evaluation.staff_id);
   const [date, setDate] = useState<string>(getTodayDateString());
@@ -107,7 +107,33 @@ export function EvaluationActionModal({
           </button>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
+        {/* Status do sinal de 30% */}
+        <div
+          className={`mt-3 rounded-2xl border px-3.5 py-2.5 text-xs font-bold flex items-center justify-between ${
+            evaluation.payment_status === 'deposit_paid' || evaluation.payment_status === 'paid'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-amber-200 bg-amber-50 text-amber-900'
+          }`}
+        >
+          <span>Sinal de 30%</span>
+          <span>
+            {evaluation.payment_status === 'deposit_paid' || evaluation.payment_status === 'paid'
+              ? `Já pago (${formatMoney(evaluation.deposit_cents || evaluation.amount_cents)})`
+              : 'Ainda não pago'}
+          </span>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setMode('on_the_spot')}
+            className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
+              mode === 'on_the_spot' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+            }`}
+          >
+            <Zap className="h-4 w-4 text-emerald-600" />
+            Registrar Atendimento
+          </button>
           <button
             type="button"
             onClick={() => setMode('reschedule')}
@@ -117,16 +143,6 @@ export function EvaluationActionModal({
           >
             <CalendarPlus className="h-4 w-4 text-sky-600" />
             Inputar Nova Agenda
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('on_the_spot')}
-            className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
-              mode === 'on_the_spot' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-            }`}
-          >
-            <Zap className="h-4 w-4 text-emerald-600" />
-            Atendimento na Hora
           </button>
         </div>
 
