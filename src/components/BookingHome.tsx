@@ -438,10 +438,10 @@ export function BookingHome({
               return (
                 <article
                   key={svc.id}
-                  className="relative min-h-[340px] rounded-[24px] overflow-hidden border select-none touch-pan-y flex flex-col justify-between cursor-grab active:cursor-grabbing"
+                  className="relative min-h-[370px] rounded-[26px] overflow-hidden border select-none touch-pan-y flex flex-col justify-between cursor-grab active:cursor-grabbing"
                   style={{
                     borderColor: 'var(--border)',
-                    boxShadow: '0 10px 28px rgba(20, 17, 15, 0.12)',
+                    boxShadow: '0 14px 34px rgba(20, 17, 15, 0.14)',
                     background: mainPhoto ? '#14110F' : 'var(--header-grad)',
                   }}
                   onPointerDown={(e) => {
@@ -482,7 +482,7 @@ export function BookingHome({
                   )}
 
                   {/* Gradiente escuro suave para leitura sobre a imagem */}
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/20" />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/15" />
 
                   {/* Topo: Categoria à esquerda + Contador único (apenas na 1ª carga) à direita */}
                   <div className="relative z-10 flex items-center justify-between p-3.5">
@@ -526,23 +526,26 @@ export function BookingHome({
                       </div>
                     )}
 
-                    <div>
-                      <h3 className="text-[18px] font-extrabold tracking-tight leading-snug text-white drop-shadow">
+                    <div className="space-y-1.5">
+                      <h3 className="text-[19px] font-extrabold tracking-tight leading-snug text-white drop-shadow-md">
                         {svc.name}
                       </h3>
-                      <p className="mt-1 text-[19px] font-extrabold tracking-tight text-white/95 drop-shadow">
+                      <span className="inline-block rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-3.5 py-1 text-[13px] font-extrabold tracking-tight text-white shadow-sm">
                         {svc.is_evaluation ? 'Avaliação Gratuita' : formatMoney(svc.price_cents)}
-                      </p>
+                      </span>
                     </div>
 
-                    <div className="flex items-center gap-2.5 pt-0.5">
+                    <div className="flex items-center gap-2.5 pt-1">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           openBookingFor(svc);
                         }}
-                        className="flex-1 rounded-2xl py-3 px-4 text-xs font-extrabold text-white bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/35 shadow-sm transition"
+                        className="flex-1 rounded-full py-3.5 px-5 text-xs font-extrabold text-white backdrop-blur-md border border-white/30 shadow-lg transition active:scale-[0.98]"
+                        style={{
+                          backgroundColor: 'color-mix(in srgb, var(--brand-primary) 78%, transparent)',
+                        }}
                       >
                         Agendar este serviço
                       </button>
@@ -554,7 +557,7 @@ export function BookingHome({
                         }}
                         aria-label="Detalhes do serviço"
                         title="Detalhes do serviço"
-                        className="h-11 w-11 shrink-0 rounded-2xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/35 text-white flex items-center justify-center transition"
+                        className="h-11 w-11 shrink-0 rounded-full bg-white/18 hover:bg-white/28 backdrop-blur-md border border-white/35 text-white shadow-lg flex items-center justify-center transition active:scale-95"
                       >
                         <Info className="h-4 w-4" />
                       </button>
