@@ -132,17 +132,17 @@ export function LoginScreen({ clinicName, onAuthenticated, onOpenInstallModal }:
 
       {/* Centro Editorial + Card Flutuante */}
       <div className="relative z-10 flex flex-col items-center text-center my-auto py-4">
-        {/* Ícone squircle do aplicativo com brilho discreto */}
-        <div className="relative inline-flex items-center justify-center rounded-[24px] p-1 bg-white/30 border border-white/55 shadow-[0_14px_32px_rgba(20,17,15,0.14)]">
+        {/* Ícone exato do aplicativo sem cortes */}
+        <div className="relative inline-flex items-center justify-center">
           <img
-            src="/logo-app.png"
+            src="/logo-app.png?v=6"
             alt={clinicName}
-            className="h-[78px] w-[78px] rounded-[20px] object-contain"
+            className="h-[108px] w-[108px] object-contain drop-shadow-[0_12px_26px_rgba(20,17,15,0.22)]"
           />
           <svg
             viewBox="0 0 16 16"
             aria-hidden="true"
-            className="pointer-events-none absolute -top-1.5 -right-1.5 h-3.5 w-3.5 text-white drop-shadow"
+            className="pointer-events-none absolute top-1 right-1 h-3.5 w-3.5 text-white drop-shadow"
           >
             <path
               fill="currentColor"

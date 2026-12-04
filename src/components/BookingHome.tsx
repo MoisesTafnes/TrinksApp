@@ -31,7 +31,6 @@ interface BookingHomeProps {
   categories: Category[];
   services: Service[];
   onBookingCreated: (appointment: Appointment) => void;
-  onOpenWhatsApp: () => void;
   onOpenInstallModal: () => void;
 }
 
@@ -57,7 +56,6 @@ export function BookingHome({
   categories,
   services,
   onBookingCreated,
-  onOpenWhatsApp,
   onOpenInstallModal,
 }: BookingHomeProps) {
   const [mode, setMode] = useState<'paid' | 'evaluation'>('paid');
@@ -184,19 +182,6 @@ export function BookingHome({
     <div className="space-y-5">
       <InstallBanner clinicName={clinic.name} onOpenModal={onOpenInstallModal} />
 
-      {/* Cabeçalho Editorial Centralizado */}
-      <header className="text-center pt-1 space-y-1">
-        <p
-          className="text-[11px] font-bold uppercase tracking-[0.18em]"
-          style={{ color: 'var(--brand-accent)' }}
-        >
-          AGENDAMENTO
-        </p>
-        <h1 className="text-[26px] font-extrabold tracking-tight leading-tight">
-          Escolha seu tratamento
-        </h1>
-      </header>
-
       {/* Card flutuante de escolha de modalidade */}
       <section
         className="rounded-[24px] border p-5 text-center"
@@ -277,13 +262,16 @@ export function BookingHome({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onOpenWhatsApp}
-            className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow"
+          <a
+            href={`https://wa.me/${(clinic.provider_whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(
+              `CONFIRMAR agendamento #${successAppt.id} (${successAppt.service_name} em ${formatDateBR(successAppt.date)} às ${successAppt.start_time})`
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow hover:bg-emerald-700"
           >
-            Ver no WhatsApp
-          </button>
+            Confirmar no WhatsApp Real
+          </a>
         </div>
       )}
 

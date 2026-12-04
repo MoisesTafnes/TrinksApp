@@ -71,9 +71,7 @@ interface AdminPanelProps {
   services: Service[];
   staff: StaffMember[];
   initialSubTab?: 'palette' | 'ai' | 'services' | 'categories' | 'staff' | 'clinic' | 'abandoned';
-  scrollToWhatsapp?: boolean;
   onRefreshAll: () => Promise<void>;
-  onOpenWhatsApp: () => void;
   onLogout: () => void;
 }
 
@@ -111,9 +109,7 @@ export function AdminPanel({
   services,
   staff,
   initialSubTab = 'ai',
-  scrollToWhatsapp = false,
   onRefreshAll,
-  onOpenWhatsApp,
   onLogout,
 }: AdminPanelProps) {
   const [studioOpen, setStudioOpen] = useState(false);
@@ -195,14 +191,6 @@ export function AdminPanel({
       setPalette(clinic.theme_palette);
     }
   }, [clinic]);
-
-  useEffect(() => {
-    if (scrollToWhatsapp) {
-      setTimeout(() => {
-        document.getElementById('profile-whatsapp-qr')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 120);
-    }
-  }, [scrollToWhatsapp]);
 
   const loadWppStatus = () => {
     backend
@@ -569,15 +557,8 @@ export function AdminPanel({
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho CONTA centralizado (idêntico à referência de Perfil) */}
+      {/* Cabeçalho centralizado do Perfil (título CONTA / Perfil já está na barra superior) */}
       <header className="flex flex-col items-center text-center pt-1 gap-2.5">
-        <p
-          className="text-[11px] font-bold uppercase tracking-[0.18em]"
-          style={{ color: 'var(--brand-accent)' }}
-        >
-          CONTA
-        </p>
-
         <div
           className="h-20 w-20 rounded-full flex items-center justify-center text-2xl font-extrabold text-white border-4 border-white shadow-md"
           style={{ backgroundColor: 'var(--brand-primary)' }}
@@ -1572,15 +1553,8 @@ export function AdminPanel({
                     <p className="text-xs font-extrabold">Follow-up IA de 3 dias</p>
                   </div>
                   <p className="text-[11px] opacity-80">
-                    Clientes que acessam o app e não concluem o agendamento recebem mensagens da IA no WhatsApp por 3 dias.
+                    Clientes que acessam o app e não concluem o agendamento recebem mensagens da IA automaticamente no WhatsApp real via WPPConnect por 3 dias.
                   </p>
-                  <button
-                    type="button"
-                    onClick={onOpenWhatsApp}
-                    className="brand-btn rounded-xl px-3 py-1.5 text-[11px] font-bold"
-                  >
-                    Abrir WhatsApp IA
-                  </button>
                 </div>
 
                 {abandoned.length === 0 ? (

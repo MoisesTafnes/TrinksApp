@@ -75,8 +75,8 @@ export async function showAppNotification(title: string, body: string): Promise<
 
   const options: NotificationOptions = {
     body,
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: '/icon-192.png?v=6',
+    badge: '/icon-192.png?v=6',
   };
 
   try {
@@ -214,9 +214,9 @@ export function AutoInstallModal({ clinicName, forceOpen = false, onCloseForce }
       <div className="ntwm-modal-dark flex flex-col gap-3.5">
         <div className="flex flex-col items-center text-center gap-3 pt-1">
           <img
-            src="/logo-app.png"
+            src="/logo-app.png?v=6"
             alt={clinicName}
-            className="h-[78px] w-[78px] object-contain drop-shadow-2xl"
+            className="h-24 w-24 object-contain drop-shadow-2xl"
           />
           <h3 className="text-lg font-bold text-white leading-tight">
             Instale o {clinicName.split('—')[0].trim()}

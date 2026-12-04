@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Camera,
   Check,
   ExternalLink,
@@ -9,31 +10,31 @@ import {
   XCircle,
 } from 'lucide-react';
 import { backend } from '../lib/backend';
-import { formatMoney, type Appointment, type User } from '../types';
+import { formatDateBR, formatMoney, type Appointment, type User } from '../types';
 
 interface AppointmentsListProps {
   user: User;
+  clinicWhatsapp: string;
   appointments: Appointment[];
   onRefresh: () => Promise<void>;
   onOpenEvaluationAction: (appt: Appointment) => void;
   onOpenPhotos: (appt: Appointment) => void;
-  onOpenWhatsApp: () => void;
 }
 
 export function AppointmentsList({
   user,
+  clinicWhatsapp,
   appointments,
   onRefresh,
   onOpenEvaluationAction,
   onOpenPhotos,
-  onOpenWhatsApp,
 }: AppointmentsListProps) {
   const [filter, setFilter] = useState<'all' | 'pending_confirmation' | 'confirmed' | 'evaluation' | 'completed'>('all');
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [confirmCancelAppt, setConfirmCancelAppt] = useState<Appointment | null>(null);
 
   const isStaffOrAdmin = user.role === 'admin' || user.role === 'staff';
-  const eyebrow = isStaffOrAdmin ? 'PAINEL' : 'MINHA AGENDA';
-  const title = isStaffOrAdmin ? 'Agendamentos' : 'Minhas Agendas';
+  const clinicDigits = String(clinicWhatsapp || '').replace(/\D/g, '');
 
   const totalCount = appointments.length;
   const pendingCount = useMemo(
@@ -53,10 +54,13 @@ export function AppointmentsList({
     });
   }, [appointments, filter]);
 
-  const handleCancel = async (id: number) => {
+  const handleConfirmCancel = async () => {
+    if (!confirmCancelAppt) return;
+    const id = confirmCancelAppt.id;
     setBusyId(id);
     try {
       await backend.cancelAppointment(id);
+      setConfirmCancelAppt(null);
       await onRefresh();
     } finally {
       setBusyId(null);
@@ -113,17 +117,6 @@ export function AppointmentsList({
 
   return (
     <div className="space-y-4">
-      {/* Cabeçalho Editorial Centralizado */}
-      <header className="text-center pt-1 space-y-1">
-        <p
-          className="text-[11px] font-bold uppercase tracking-[0.18em]"
-          style={{ color: 'var(--brand-accent)' }}
-        >
-          {eyebrow}
-        </p>
-        <h1 className="text-[26px] font-extrabold tracking-tight leading-tight">{title}</h1>
-      </header>
-
       {/* 3 KPI Stat Cards */}
       <div className="grid grid-cols-3 gap-2.5">
         {[
@@ -146,8 +139,8 @@ export function AppointmentsList({
         ))}
       </div>
 
-      {/* Filtros horizontais em pílula */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1 justify-start sm:justify-center">
+      {/* Filtros horizontais em pílula sem scrollbar */}
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1 justify-start sm:justify-center">
         {[
           { id: 'all', label: 'Todos' },
           { id: 'pending_confirmation', label: 'Pendentes' },
@@ -193,6 +186,10 @@ export function AppointmentsList({
             const afterCount = appt.photos.filter((p) => p.phase === 'after').length;
             const totalPhotos = beforeCount + afterCount;
             const shortDate = `${appt.date.slice(8, 10)}/${appt.date.slice(5, 7)}`;
+            const confirmMessage = `CONFIRMAR meu agendamento de ${appt.service_name} em ${formatDateBR(appt.date)} às ${appt.start_time}.`;
+            const waConfirmUrl = clinicDigits
+              ? `https://wa.me/${clinicDigits}?text=${encodeURIComponent(confirmMessage)}`
+              : `https://wa.me/?text=${encodeURIComponent(confirmMessage)}`;
 
             return (
               <article
@@ -346,14 +343,15 @@ export function AppointmentsList({
                 {/* Barra de ações inferior */}
                 <div className="flex items-center gap-2.5 pt-0.5">
                   {user.role === 'client' && appt.status === 'pending_confirmation' && (
-                    <button
-                      type="button"
-                      onClick={onOpenWhatsApp}
+                    <a
+                      href={waConfirmUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="brand-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
                       Confirmar no WhatsApp
-                    </button>
+                    </a>
                   )}
 
                   {isStaffOrAdmin && appt.type === 'evaluation' && appt.status !== 'cancelled' && !appt.evaluation_outcome && (
@@ -382,7 +380,7 @@ export function AppointmentsList({
                     <button
                       type="button"
                       disabled={busyId === appt.id}
-                      onClick={() => handleCancel(appt.id)}
+                      onClick={() => setConfirmCancelAppt(appt)}
                       className="inline-flex items-center justify-center gap-1.5 rounded-2xl border bg-white px-5 py-3 text-xs font-bold transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
                       style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                     >
@@ -394,6 +392,49 @@ export function AppointmentsList({
               </article>
             );
           })}
+        </div>
+      )}
+
+      {/* Popup de Confirmação de Cancelamento */}
+      {confirmCancelAppt && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-[360px] rounded-[24px] bg-white p-5 text-center text-slate-900 shadow-2xl space-y-4">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-base font-extrabold">Confirmar cancelamento?</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Tem certeza que deseja cancelar{' '}
+                <strong className="text-slate-900">{confirmCancelAppt.service_name}</strong> no dia{' '}
+                <strong className="text-slate-900">{formatDateBR(confirmCancelAppt.date)}</strong> das{' '}
+                <strong className="text-slate-900">
+                  {confirmCancelAppt.start_time} às {confirmCancelAppt.end_time}
+                </strong>{' '}
+                com {confirmCancelAppt.staff_name}?
+              </p>
+            </div>
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={busyId === confirmCancelAppt.id}
+                onClick={() => setConfirmCancelAppt(null)}
+                className="flex-1 rounded-2xl border border-slate-200 bg-white py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Manter horário
+              </button>
+              <button
+                type="button"
+                disabled={busyId === confirmCancelAppt.id}
+                onClick={handleConfirmCancel}
+                className="flex-1 rounded-2xl bg-rose-600 py-2.5 text-xs font-extrabold text-white shadow hover:bg-rose-700 disabled:opacity-50"
+              >
+                {busyId === confirmCancelAppt.id ? 'Cancelando...' : 'Sim, cancelar'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

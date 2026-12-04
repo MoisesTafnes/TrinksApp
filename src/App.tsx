@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, CalendarCheck, Download, LogOut, MessageCircle, User as UserIcon } from 'lucide-react';
+import { Calendar, CalendarCheck, Download, LogOut, User as UserIcon } from 'lucide-react';
 import { AdminPanel, getUserInitials } from './components/AdminPanel';
 import { AppointmentsList } from './components/AppointmentsList';
 import { BookingHome } from './components/BookingHome';
@@ -7,19 +7,17 @@ import { EvaluationActionModal } from './components/EvaluationActionModal';
 import { AutoInstallModal, showAppNotification } from './components/InstallPrompt';
 import { LoginScreen } from './components/LoginScreen';
 import { ProcedurePhotosModal } from './components/ProcedurePhotosModal';
-import { WhatsAppAgentPanel } from './components/WhatsAppAgentPanel';
 import { backend } from './lib/backend';
 import { supabase } from './lib/supabase';
 import { applyThemePalette, loadCachedTheme, THEME_PRESETS, type ThemePalette } from './lib/theme';
 import type { Appointment, Category, ClinicSettings, Service, StaffMember, User } from './types';
 
-type ActiveTab = 'home' | 'appointments' | 'whatsapp' | 'profile';
+type ActiveTab = 'home' | 'appointments' | 'profile';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
-  const [scrollToWhatsapp, setScrollToWhatsapp] = useState(false);
   const [clientPalette, setClientPalette] = useState<ThemePalette>(() => loadCachedTheme());
   const [forceInstallModal, setForceInstallModal] = useState(false);
 
@@ -111,7 +109,7 @@ export default function App() {
     return (
       <div className="login-wrap items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3">
-          <img src="/logo-app.png" alt="Studio Beleza" className="h-20 w-20 object-contain animate-pulse drop-shadow-xl" />
+          <img src="/logo-app.png?v=6" alt="Studio Beleza" className="h-24 w-24 object-contain animate-pulse drop-shadow-xl" />
           <p className="text-xs font-semibold text-[#5B4D40]">Carregando seu espaço...</p>
         </div>
       </div>
@@ -143,21 +141,30 @@ export default function App() {
   const navItems: Array<{ id: ActiveTab; label: string; icon: typeof Calendar }> = [
     { id: 'home', label: 'Agenda', icon: Calendar },
     { id: 'appointments', label: appointmentsLabel, icon: CalendarCheck },
-    { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
     { id: 'profile', label: 'Perfil', icon: UserIcon },
   ];
+
+  const headerMeta: Record<ActiveTab, { eyebrow: string; title: string }> = {
+    home: { eyebrow: 'AGENDAMENTO', title: 'Escolha seu tratamento' },
+    appointments: {
+      eyebrow: user.role === 'client' ? 'MINHA AGENDA' : 'PAINEL',
+      title: user.role === 'client' ? 'Minhas Agendas' : 'Agendamentos',
+    },
+    profile: { eyebrow: 'CONTA', title: 'Perfil' },
+  };
 
   return (
     <>
       <div className="app-shell">
-        {/* Header limpo estilo NTWM (sem botões extras à direita) */}
+        {/* Header dinâmico com o título da página ativa (sem logo e sem nome fixo) */}
         <header className="ntwm-header">
-          <div className="flex items-center gap-3 min-w-0">
-            <img src="/logo-app.png" alt={clinic.name} className="h-10 w-10 shrink-0 object-contain drop-shadow-md" />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-white leading-tight">{clinic.name}</p>
-              <p className="truncate text-[11px] text-white/80">{user.name}</p>
-            </div>
+          <div className="text-center">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/75">
+              {headerMeta[activeTab].eyebrow}
+            </p>
+            <h1 className="text-[20px] font-extrabold tracking-tight text-white leading-tight mt-0.5">
+              {headerMeta[activeTab].title}
+            </h1>
           </div>
         </header>
 
@@ -203,7 +210,6 @@ export default function App() {
                   'Agendamento registrado! Você receberá confirmação e lembrete no WhatsApp.'
                 );
               }}
-              onOpenWhatsApp={() => setActiveTab('whatsapp')}
               onOpenInstallModal={() => setForceInstallModal(true)}
             />
           )}
@@ -211,21 +217,11 @@ export default function App() {
           {activeTab === 'appointments' && (
             <AppointmentsList
               user={user}
+              clinicWhatsapp={clinic.provider_whatsapp}
               appointments={appointments}
               onRefresh={() => loadAppointments(user)}
               onOpenEvaluationAction={(appt) => setEvalModalAppt(appt)}
               onOpenPhotos={(appt) => setPhotosModalAppt(appt)}
-              onOpenWhatsApp={() => setActiveTab('whatsapp')}
-            />
-          )}
-
-          {activeTab === 'whatsapp' && (
-            <WhatsAppAgentPanel
-              user={user}
-              onOpenAdminQr={() => {
-                setScrollToWhatsapp(true);
-                setActiveTab('profile');
-              }}
             />
           )}
 
@@ -237,20 +233,12 @@ export default function App() {
                 categories={categories}
                 services={services}
                 staff={staff}
-                scrollToWhatsapp={scrollToWhatsapp}
                 onRefreshAll={loadCatalog}
-                onOpenWhatsApp={() => setActiveTab('whatsapp')}
                 onLogout={handleLogout}
               />
             ) : (
               <div className="space-y-6">
                 <header className="flex flex-col items-center text-center pt-1 gap-2.5">
-                  <p
-                    className="text-[11px] font-bold uppercase tracking-[0.18em]"
-                    style={{ color: 'var(--brand-accent)' }}
-                  >
-                    CONTA
-                  </p>
                   <div
                     className="h-20 w-20 rounded-full flex items-center justify-center text-2xl font-extrabold text-white border-4 border-white shadow-md"
                     style={{ backgroundColor: 'var(--brand-primary)' }}
