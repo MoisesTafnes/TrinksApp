@@ -531,7 +531,7 @@ export function BookingHome({
                         {svc.name}
                       </h3>
                       <p className="mt-1 text-[19px] font-extrabold tracking-tight text-white/95 drop-shadow">
-                        {svc.is_evaluation ? 'Gratuito' : formatMoney(svc.price_cents)}
+                        {svc.is_evaluation ? 'Avaliação Gratuita' : formatMoney(svc.price_cents)}
                       </p>
                     </div>
 
@@ -593,7 +593,7 @@ export function BookingHome({
                 <h3 className="mt-1.5 text-base font-extrabold">{detailsModalService.name}</h3>
                 <p className="text-sm font-extrabold" style={{ color: 'var(--brand-accent)' }}>
                   {detailsModalService.is_evaluation
-                    ? 'Gratuito'
+                    ? 'Avaliação Gratuita'
                     : formatMoney(detailsModalService.price_cents)}{' '}
                   <span className="text-xs font-medium text-slate-500">
                     · {detailsModalService.duration_minutes} min
