@@ -11,7 +11,7 @@ Aplicativo Web Instalável (PWA) pronto para rodar em **containers Docker** (um 
 docker compose up -d --build
 ```
 
-- **Frontend PWA (Nginx)**: `http://localhost:8086`
+- **Frontend PWA (Nginx)**: `http://localhost:8087`
 - **WPPConnect + Voz GestVez**: `http://localhost:3005/status` (e proxy interno em `/wpp-api/` sem CORS)
 
 3. Entre no app como **Admin → WhatsApp (QR Code)** para escanear o QR Code ao vivo no celular da clínica.
