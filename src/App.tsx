@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, CalendarCheck, Download, LogOut, MessageCircle, Shield, User as UserIcon } from 'lucide-react';
-import { AdminPanel } from './components/AdminPanel';
+import { Calendar, CalendarCheck, Download, LogOut, MessageCircle, User as UserIcon } from 'lucide-react';
+import { AdminPanel, getUserInitials } from './components/AdminPanel';
 import { AppointmentsList } from './components/AppointmentsList';
 import { BookingHome } from './components/BookingHome';
 import { EvaluationActionModal } from './components/EvaluationActionModal';
@@ -10,7 +10,7 @@ import { ProcedurePhotosModal } from './components/ProcedurePhotosModal';
 import { WhatsAppAgentPanel } from './components/WhatsAppAgentPanel';
 import { backend } from './lib/backend';
 import { supabase } from './lib/supabase';
-import { applyThemePalette, loadCachedTheme } from './lib/theme';
+import { applyThemePalette, loadCachedTheme, THEME_PRESETS, type ThemePalette } from './lib/theme';
 import type { Appointment, Category, ClinicSettings, Service, StaffMember, User } from './types';
 
 type ActiveTab = 'home' | 'appointments' | 'whatsapp' | 'profile';
@@ -19,7 +19,8 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
-  const [adminSubTab, setAdminSubTab] = useState<'palette' | 'whatsapp' | 'ai'>('palette');
+  const [scrollToWhatsapp, setScrollToWhatsapp] = useState(false);
+  const [clientPalette, setClientPalette] = useState<ThemePalette>(() => loadCachedTheme());
   const [forceInstallModal, setForceInstallModal] = useState(false);
 
   const [clinic, setClinic] = useState<ClinicSettings | null>(null);
@@ -46,7 +47,8 @@ export default function App() {
       backend.getStaff(),
     ]);
     setClinic(cl);
-    applyThemePalette(cl.theme_palette || loadCachedTheme());
+    const applied = applyThemePalette(cl.theme_palette || loadCachedTheme());
+    setClientPalette(applied);
     setCategories(cats);
     setServices(svcs);
     setStaff(st);
@@ -142,7 +144,7 @@ export default function App() {
     { id: 'home', label: 'Agenda', icon: Calendar },
     { id: 'appointments', label: appointmentsLabel, icon: CalendarCheck },
     { id: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
-    { id: 'profile', label: user.role === 'admin' ? 'Admin' : 'Perfil', icon: user.role === 'admin' ? Shield : UserIcon },
+    { id: 'profile', label: 'Perfil', icon: UserIcon },
   ];
 
   return (
@@ -221,7 +223,7 @@ export default function App() {
             <WhatsAppAgentPanel
               user={user}
               onOpenAdminQr={() => {
-                setAdminSubTab('whatsapp');
+                setScrollToWhatsapp(true);
                 setActiveTab('profile');
               }}
             />
@@ -235,31 +237,82 @@ export default function App() {
                 categories={categories}
                 services={services}
                 staff={staff}
-                initialSubTab={adminSubTab}
+                scrollToWhatsapp={scrollToWhatsapp}
                 onRefreshAll={loadCatalog}
                 onOpenWhatsApp={() => setActiveTab('whatsapp')}
                 onLogout={handleLogout}
               />
             ) : (
-              <div className="space-y-4">
-                <div className="brand-card p-5 space-y-4">
-                  <div className="flex items-center gap-3">
-                    <img src={user.avatar_url || ''} alt={user.name} className="h-14 w-14 rounded-full border" />
-                    <div>
-                      <h2 className="text-base font-extrabold">{user.name}</h2>
-                      <p className="text-xs opacity-70">{user.email}</p>
-                      <span className="brand-soft-box mt-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold">
-                        Espaço: /{user.space_slug}
-                      </span>
-                    </div>
+              <div className="space-y-6">
+                <header className="flex flex-col items-center text-center pt-1 gap-2.5">
+                  <p
+                    className="text-[11px] font-bold uppercase tracking-[0.18em]"
+                    style={{ color: 'var(--brand-accent)' }}
+                  >
+                    CONTA
+                  </p>
+                  <div
+                    className="h-20 w-20 rounded-full flex items-center justify-center text-2xl font-extrabold text-white border-4 border-white shadow-md"
+                    style={{ backgroundColor: 'var(--brand-primary)' }}
+                  >
+                    {getUserInitials(user.name)}
                   </div>
+                  <p className="text-xs opacity-65">Identidade visual e preferências da sua conta.</p>
+                </header>
 
+                <section className="space-y-2.5">
+                  <p className="text-center text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
+                    PALETA DA MARCA
+                  </p>
+                  <div className="space-y-2.5">
+                    {THEME_PRESETS.slice(0, 3).map((preset) => {
+                      const active = clientPalette.preset_id === preset.preset_id;
+                      return (
+                        <button
+                          key={preset.preset_id}
+                          type="button"
+                          onClick={() => {
+                            const next = applyThemePalette(preset);
+                            setClientPalette(next);
+                          }}
+                          className="flex w-full items-center justify-between gap-3 rounded-[20px] border px-4 py-3.5 text-left transition"
+                          style={{
+                            backgroundColor: 'var(--surface)',
+                            borderColor: active ? 'var(--brand-primary)' : 'var(--border)',
+                            borderWidth: active ? '1.5px' : '1px',
+                          }}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[13.5px] font-extrabold truncate">{preset.name}</p>
+                            <p className="mt-0.5 text-[11px] font-medium uppercase opacity-55 tracking-wide">
+                              {preset.brand_dark} · {preset.brand_primary} · {preset.bg_color}
+                            </p>
+                          </div>
+                          <div className="flex items-center shrink-0">
+                            {[preset.brand_dark, preset.brand_primary, preset.bg_color].map((hex, idx) => (
+                              <span
+                                key={`${preset.preset_id}-cl-${idx}`}
+                                className="h-6 w-6 rounded-full border border-black/10 -ml-1 first:ml-0"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="space-y-2.5">
+                  <p className="text-center text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
+                    PREFERÊNCIAS
+                  </p>
                   <form
                     onSubmit={handleSavePhone}
-                    className="space-y-2 pt-2 border-t"
-                    style={{ borderColor: 'var(--border)' }}
+                    className="rounded-[20px] border p-4 space-y-2.5"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
                   >
-                    <label className="block text-xs font-bold opacity-75">Seu WhatsApp para avisos</label>
+                    <label className="block text-xs font-bold">Seu WhatsApp para confirmações e lembretes</label>
                     <div className="flex gap-2">
                       <input
                         type="tel"
@@ -275,11 +328,11 @@ export default function App() {
                     </div>
                   </form>
 
-                  <div className="flex gap-2 pt-2">
+                  <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => setForceInstallModal(true)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl border bg-white py-3 text-xs font-bold"
                       style={{ borderColor: 'var(--border)' }}
                     >
                       <Download className="h-3.5 w-3.5" />
@@ -288,13 +341,13 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-bold text-rose-700"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl border border-rose-200 bg-rose-50 py-3 text-xs font-bold text-rose-700"
                     >
                       <LogOut className="h-3.5 w-3.5" />
                       Sair
                     </button>
                   </div>
-                </div>
+                </section>
               </div>
             ))}
         </main>

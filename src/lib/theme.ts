@@ -36,18 +36,6 @@ export const DEFAULT_THEME_PALETTE: ThemePalette = {
 export const THEME_PRESETS: ThemePalette[] = [
   DEFAULT_THEME_PALETTE,
   {
-    preset_id: 'ntwm-royal',
-    name: 'Novo Tempo Azul Royal',
-    brand_dark: '#0E1842',
-    brand_mid: '#1A2B66',
-    brand_primary: '#1F4AB8',
-    brand_accent: '#2552C4',
-    bg_color: '#F3F6FA',
-    surface_color: '#FFFFFF',
-    border_color: '#E5EAF2',
-    text_color: '#111827',
-  },
-  {
     preset_id: 'rose-gold',
     name: 'Rosé Gold Elegance',
     brand_dark: '#2A151D',
@@ -82,6 +70,18 @@ export const THEME_PRESETS: ThemePalette[] = [
     surface_color: '#FFFFFF',
     border_color: '#EBD9CE',
     text_color: '#241712',
+  },
+  {
+    preset_id: 'ntwm-royal',
+    name: 'Novo Tempo Azul Royal',
+    brand_dark: '#0E1842',
+    brand_mid: '#1A2B66',
+    brand_primary: '#1F4AB8',
+    brand_accent: '#2552C4',
+    bg_color: '#F3F6FA',
+    surface_color: '#FFFFFF',
+    border_color: '#E5EAF2',
+    text_color: '#111827',
   },
 ];
 

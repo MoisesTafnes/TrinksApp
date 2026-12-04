@@ -1,17 +1,15 @@
 import { useMemo, useState } from 'react';
 import {
   Camera,
-  CheckCircle2,
-  Clock,
+  Check,
   ExternalLink,
   MapPin,
   MessageCircle,
   Sparkles,
-  User as UserIcon,
   XCircle,
 } from 'lucide-react';
 import { backend } from '../lib/backend';
-import { formatDateBR, formatMoney, type Appointment, type User } from '../types';
+import { formatMoney, type Appointment, type User } from '../types';
 
 interface AppointmentsListProps {
   user: User;
@@ -34,7 +32,18 @@ export function AppointmentsList({
   const [busyId, setBusyId] = useState<number | null>(null);
 
   const isStaffOrAdmin = user.role === 'admin' || user.role === 'staff';
-  const title = user.role === 'client' ? 'Minhas Agendas' : 'Agendados';
+  const eyebrow = isStaffOrAdmin ? 'PAINEL' : 'MINHA AGENDA';
+  const title = isStaffOrAdmin ? 'Agendamentos' : 'Minhas Agendas';
+
+  const totalCount = appointments.length;
+  const pendingCount = useMemo(
+    () => appointments.filter((a) => a.status === 'pending_confirmation').length,
+    [appointments]
+  );
+  const confirmedCount = useMemo(
+    () => appointments.filter((a) => a.status === 'confirmed').length,
+    [appointments]
+  );
 
   const filtered = useMemo(() => {
     return appointments.filter((a) => {
@@ -55,165 +64,237 @@ export function AppointmentsList({
   };
 
   const statusInfo = (appt: Appointment) => {
+    if (appt.type === 'evaluation' && appt.status === 'pending_confirmation') {
+      return {
+        label: 'Avaliação gratuita',
+        bg: '#E8F2FC',
+        color: '#1E4E8C',
+        check: false,
+      };
+    }
     switch (appt.status) {
       case 'confirmed':
         return {
           label: appt.confirmed_via_whatsapp ? 'Confirmado via WhatsApp' : 'Confirmado',
-          cls: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+          bg: '#E3F7ED',
+          color: '#166534',
+          check: true,
         };
       case 'pending_confirmation':
         return {
           label: 'Aguardando WhatsApp',
-          cls: 'bg-amber-100 text-amber-800 border-amber-200',
+          bg: '#FEF3C7',
+          color: '#92400E',
+          check: false,
         };
       case 'in_progress':
         return {
           label: 'Em atendimento',
-          cls: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+          bg: '#EDE9FE',
+          color: '#5B21B6',
+          check: false,
         };
       case 'completed':
         return {
           label: 'Concluído',
-          cls: 'bg-slate-200 text-slate-800 border-slate-300',
+          bg: '#F1F5F9',
+          color: '#334155',
+          check: true,
         };
       case 'cancelled':
         return {
           label: 'Cancelado',
-          cls: 'bg-rose-100 text-rose-700 border-rose-200',
+          bg: '#FFE4E6',
+          color: '#BE123C',
+          check: false,
         };
     }
   };
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2.5">
-        <div>
-          <h1 className="text-lg font-extrabold">{title}</h1>
-          <p className="text-[11px] opacity-70 mt-0.5">
-            {user.role === 'client'
-              ? 'Suas agendas e confirmações exclusivas.'
-              : 'Todos os clientes agendados, avaliações e fotos.'}
-          </p>
-        </div>
+      {/* Cabeçalho Editorial Centralizado */}
+      <header className="text-center pt-1 space-y-1">
+        <p
+          className="text-[11px] font-bold uppercase tracking-[0.18em]"
+          style={{ color: 'var(--brand-accent)' }}
+        >
+          {eyebrow}
+        </p>
+        <h1 className="text-[26px] font-extrabold tracking-tight leading-tight">{title}</h1>
+      </header>
 
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
-          {[
-            { id: 'all', label: 'Todos' },
-            { id: 'pending_confirmation', label: 'Pendentes' },
-            { id: 'confirmed', label: 'Confirmados' },
-            { id: 'evaluation', label: 'Avaliações' },
-            { id: 'completed', label: 'Concluídos' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setFilter(tab.id as typeof filter)}
-              className="shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold border transition"
-              style={
-                filter === tab.id
-                  ? { backgroundColor: 'var(--brand-dark)', color: '#fff', borderColor: 'var(--brand-dark)' }
-                  : { backgroundColor: 'var(--surface)', color: 'var(--text)', borderColor: 'var(--border)' }
-              }
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+      {/* 3 KPI Stat Cards */}
+      <div className="grid grid-cols-3 gap-2.5">
+        {[
+          { label: 'Total', value: totalCount },
+          { label: 'Pendentes', value: pendingCount },
+          { label: 'Confirmados', value: confirmedCount },
+        ].map((kpi) => (
+          <div
+            key={kpi.label}
+            className="rounded-[20px] border py-3.5 px-2 text-center"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+              boxShadow: '0 4px 16px rgba(20, 17, 15, 0.04)',
+            }}
+          >
+            <p className="text-[22px] font-extrabold leading-none">{kpi.value}</p>
+            <p className="mt-1.5 text-[11px] font-medium opacity-60">{kpi.label}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Filtros horizontais em pílula */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1 justify-start sm:justify-center">
+        {[
+          { id: 'all', label: 'Todos' },
+          { id: 'pending_confirmation', label: 'Pendentes' },
+          { id: 'confirmed', label: 'Confirmados' },
+          { id: 'evaluation', label: 'Avaliações' },
+          { id: 'completed', label: 'Concluídos' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setFilter(tab.id as typeof filter)}
+            className="shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold border transition"
+            style={
+              filter === tab.id
+                ? { backgroundColor: 'var(--brand-dark)', color: '#fff', borderColor: 'var(--brand-dark)' }
+                : { backgroundColor: 'var(--surface)', color: 'var(--text)', borderColor: 'var(--border)' }
+            }
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {filtered.length === 0 ? (
-        <div className="brand-card p-8 text-center">
+        <div
+          className="rounded-[24px] border p-8 text-center"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+            boxShadow: '0 6px 22px rgba(20, 17, 15, 0.045)',
+          }}
+        >
           <p className="text-xs font-bold">Nenhum agendamento nesta visualização.</p>
-          <p className="text-[11px] opacity-70 mt-1">
+          <p className="text-[11px] opacity-65 mt-1">
             Use a aba <strong>Agenda</strong> para marcar um horário.
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           {filtered.map((appt) => {
             const st = statusInfo(appt);
             const beforeCount = appt.photos.filter((p) => p.phase === 'before').length;
             const afterCount = appt.photos.filter((p) => p.phase === 'after').length;
             const totalPhotos = beforeCount + afterCount;
+            const shortDate = `${appt.date.slice(8, 10)}/${appt.date.slice(5, 7)}`;
 
             return (
-              <div key={appt.id} className="brand-card p-4 space-y-3">
-                {/* Linha 1: Categoria + Status + Valor/Tipo */}
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span
-                      className="rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white"
-                      style={{ backgroundColor: appt.category_color || 'var(--brand-primary)' }}
-                    >
-                      {appt.category_name}
-                    </span>
-                    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${st.cls}`}>
-                      {appt.status === 'confirmed' && <CheckCircle2 className="mr-1 inline h-3 w-3" />}
-                      {st.label}
-                    </span>
-                  </div>
+              <article
+                key={appt.id}
+                className="rounded-[24px] border p-5 space-y-3.5"
+                style={{
+                  backgroundColor: 'var(--surface)',
+                  borderColor: 'var(--border)',
+                  boxShadow: '0 6px 22px rgba(20, 17, 15, 0.045)',
+                }}
+              >
+                {/* Pílulas superiores centralizadas */}
+                <div className="flex items-center justify-center gap-2 flex-wrap">
+                  <span
+                    className="rounded-full px-3 py-1 text-[11px] font-bold"
+                    style={{
+                      backgroundColor: appt.category_color ? `${appt.category_color}1D` : '#F3ECFF',
+                      color: appt.category_color || '#6D28D9',
+                    }}
+                  >
+                    {appt.category_name}
+                  </span>
 
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                      appt.type === 'evaluation'
-                        ? 'bg-sky-100 text-sky-800'
-                        : 'bg-emerald-50 text-emerald-800'
-                    }`}
+                    className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold"
+                    style={{ backgroundColor: st.bg, color: st.color }}
                   >
-                    {appt.type === 'evaluation'
-                      ? 'Avaliação Gratuita'
-                      : `${appt.payment_status === 'paid' ? 'Pago' : 'A pagar'} • ${formatMoney(appt.amount_cents)}`}
+                    {st.check && <Check className="h-3 w-3 stroke-[2.5]" />}
+                    {st.label}
                   </span>
-                </div>
 
-                {/* Título do Serviço */}
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-extrabold leading-snug">{appt.service_name}</h3>
                   {appt.execution_mode === 'on_the_spot' && (
-                    <span className="shrink-0 rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-bold text-purple-800">
+                    <span className="rounded-full bg-purple-100 px-2.5 py-1 text-[10px] font-bold text-purple-800">
                       Na hora
                     </span>
                   )}
                 </div>
 
-                {/* Bloco de dados limpo em largura total (sem quebra espremida) */}
+                {/* Título centralizado */}
+                <h3 className="text-[16px] font-extrabold text-center leading-snug">
+                  {appt.service_name}
+                </h3>
+
+                {/* Tabela Key-Value limpa em caixa bege */}
                 <div
-                  className="rounded-2xl p-3 space-y-1.5 text-xs"
-                  style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)' }}
+                  className="rounded-[18px] border px-4 py-1 divide-y text-xs"
+                  style={{
+                    backgroundColor: 'var(--bg)',
+                    borderColor: 'var(--border)',
+                  }}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 opacity-70">
-                      <Clock className="h-3.5 w-3.5" style={{ color: 'var(--brand-primary)' }} />
-                      Data e Horário
-                    </span>
-                    <span className="font-bold">
-                      {formatDateBR(appt.date)} • {appt.start_time} às {appt.end_time}
+                  <div
+                    className="flex items-center justify-between gap-2 py-2.5"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <span className="opacity-60">Data e horário</span>
+                    <span className="font-bold text-right">
+                      {shortDate} · {appt.start_time}–{appt.end_time}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 opacity-70">
-                      <UserIcon className="h-3.5 w-3.5" />
-                      Profissional
-                    </span>
-                    <span className="font-semibold text-right">{appt.staff_name}</span>
+                  <div
+                    className="flex items-center justify-between gap-2 py-2.5"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <span className="opacity-60">Profissional</span>
+                    <span className="font-bold text-right">{appt.staff_name}</span>
                   </div>
 
                   {isStaffOrAdmin && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="opacity-70">Cliente</span>
-                      <span className="font-semibold text-right">
-                        {appt.client_name} {appt.client_phone ? `• ${appt.client_phone}` : ''}
-                      </span>
+                    <div
+                      className="flex items-center justify-between gap-2 py-2.5"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <span className="opacity-60">Cliente</span>
+                      <div className="text-right">
+                        <span className="font-bold block leading-tight">{appt.client_name}</span>
+                        {appt.client_phone && (
+                          <span className="text-[10px] opacity-60">{appt.client_phone}</span>
+                        )}
+                      </div>
                     </div>
                   )}
 
-                  {appt.notes && (
-                    <p className="pt-1 text-[11px] opacity-75 italic border-t" style={{ borderColor: 'var(--border)' }}>
-                      “{appt.notes}”
-                    </p>
-                  )}
+                  <div
+                    className="flex items-center justify-between gap-2 py-2.5"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <span className="opacity-60">Pagamento</span>
+                    <span className="font-bold text-right">
+                      {appt.type === 'evaluation'
+                        ? 'Avaliação gratuita'
+                        : `${appt.payment_status === 'paid' ? 'Pago' : 'A pagar'} · ${formatMoney(appt.amount_cents)}`}
+                    </span>
+                  </div>
                 </div>
+
+                {appt.notes && (
+                  <p className="text-center text-[11.5px] italic opacity-60 leading-snug">
+                    “{appt.notes}”
+                  </p>
+                )}
 
                 {appt.type === 'evaluation' && (
                   <a
@@ -229,7 +310,7 @@ export function AppointmentsList({
                 )}
 
                 {appt.evaluation_outcome && (
-                  <div className="rounded-xl bg-sky-50 px-3 py-2 text-[11px] text-sky-900 font-semibold">
+                  <div className="rounded-xl bg-sky-50 px-3 py-2 text-center text-[11px] text-sky-900 font-semibold">
                     Desfecho:{' '}
                     {appt.evaluation_outcome === 'rescheduled'
                       ? 'Nova agenda criada para o procedimento'
@@ -238,16 +319,16 @@ export function AppointmentsList({
                 )}
 
                 {appt.photos.length > 0 && (
-                  <div className="flex items-center gap-2 overflow-x-auto pt-1">
+                  <div className="flex items-center justify-center gap-2 overflow-x-auto pt-0.5">
                     <span className="text-[10px] font-bold opacity-65 shrink-0">
-                      {beforeCount}/3 Antes • {afterCount}/3 Depois:
+                      {beforeCount}/3 A · {afterCount}/3 D:
                     </span>
                     {appt.photos.map((photo) => (
                       <div key={photo.id} className="relative shrink-0">
                         <img
                           src={photo.file_url}
                           alt={`${photo.phase} ${photo.slot_index}`}
-                          className="h-12 w-12 rounded-xl object-cover border border-black/10"
+                          className="h-11 w-11 rounded-xl object-cover border border-black/10"
                         />
                         <span
                           className={`absolute -bottom-1 -right-1 rounded px-1 text-[9px] font-bold text-white ${
@@ -262,13 +343,13 @@ export function AppointmentsList({
                   </div>
                 )}
 
-                {/* Barra inferior de ações */}
-                <div className="flex items-center gap-2 pt-1">
+                {/* Barra de ações inferior */}
+                <div className="flex items-center gap-2.5 pt-0.5">
                   {user.role === 'client' && appt.status === 'pending_confirmation' && (
                     <button
                       type="button"
                       onClick={onOpenWhatsApp}
-                      className="brand-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold"
+                      className="brand-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
                       Confirmar no WhatsApp
@@ -279,7 +360,7 @@ export function AppointmentsList({
                     <button
                       type="button"
                       onClick={() => onOpenEvaluationAction(appt)}
-                      className="brand-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold"
+                      className="brand-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       Desfecho da Avaliação
@@ -290,7 +371,7 @@ export function AppointmentsList({
                     <button
                       type="button"
                       onClick={() => onOpenPhotos(appt)}
-                      className="brand-btn-dark flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold"
+                      className="brand-btn-dark flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
                     >
                       <Camera className="h-3.5 w-3.5" />
                       Fotos ({totalPhotos}/6)
@@ -302,15 +383,15 @@ export function AppointmentsList({
                       type="button"
                       disabled={busyId === appt.id}
                       onClick={() => handleCancel(appt.id)}
-                      className="inline-flex items-center justify-center gap-1 rounded-xl border px-3 py-2.5 text-xs font-semibold opacity-75 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
-                      style={{ borderColor: 'var(--border)' }}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-2xl border bg-white px-5 py-3 text-xs font-bold transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+                      style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                     >
                       <XCircle className="h-3.5 w-3.5" />
                       Cancelar
                     </button>
                   )}
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
