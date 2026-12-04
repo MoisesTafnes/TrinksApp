@@ -512,6 +512,19 @@ export const backend = {
     if (error) throw new Error(error.message);
   },
 
+  async signInWithApple(): Promise<void> {
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error('Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para usar o Login com Apple no Supabase.');
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'apple',
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+    if (error) throw new Error(error.message);
+  },
+
   async signInDemoGoogle(payload: { email: string; name?: string; phone?: string }): Promise<User> {
     const cleanEmail = payload.email.trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes('@')) {

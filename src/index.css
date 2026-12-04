@@ -52,7 +52,7 @@ body {
   padding-bottom: calc(74px + env(safe-area-inset-bottom));
 }
 
-/* Login NTWM-style */
+/* Login Editorial Silk Champagne */
 .login-wrap {
   min-height: 100dvh;
   width: 100%;
@@ -61,9 +61,15 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background: var(--header-grad);
+  background: linear-gradient(180deg, #DCC7B0 0%, #E7D5C1 42%, #F3E9DC 100%);
   box-shadow: 0 0 42px rgba(15, 23, 42, 0.16);
-  color: #fff;
+  color: var(--text);
+  position: relative;
+  overflow: hidden;
+}
+
+.font-editorial-serif {
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
 }
 
 .slide-track {
