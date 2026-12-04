@@ -1,3 +1,5 @@
+import type { ThemePalette } from './lib/theme';
+
 export type UserRole = 'client' | 'admin' | 'staff';
 
 export interface User {
@@ -21,6 +23,7 @@ export interface ClinicSettings {
   provider_name: string;
   open_hour: string;
   close_hour: string;
+  theme_palette?: ThemePalette | null;
 }
 
 export interface Category {
@@ -52,6 +55,7 @@ export interface Service {
   requires_payment: boolean;
   is_evaluation: boolean;
   active: boolean;
+  photos: string[];
   staff: StaffMember[];
 }
 

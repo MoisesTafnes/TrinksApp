@@ -12,8 +12,9 @@ import {
   type WhatsAppMessage,
 } from '../types';
 import { isSupabaseConfigured, supabase } from './supabase';
+import { DEFAULT_THEME_PALETTE, POC_BRAND_IMAGES } from './theme';
 
-const LOCAL_DB_KEY = 'wall_studio_local_db_v1';
+const LOCAL_DB_KEY = 'wall_studio_local_db_v2';
 const LOCAL_USER_KEY = 'wall_studio_local_user_id';
 
 interface LocalStore {
@@ -30,6 +31,7 @@ interface LocalStore {
     requires_payment: boolean;
     is_evaluation: boolean;
     active: boolean;
+    photos: string[];
     staff_ids: string[];
   }>;
   appointments: Array<{
@@ -82,14 +84,15 @@ function createInitialLocalStore(): LocalStore {
     nextId: 100,
     clinic: {
       id: 1,
-      name: 'Studio Essence — Estética & Bem-Estar',
+      name: 'WB — Studio Beleza Walkiane Buàrque',
       address: 'Av. Paulista, 1578 - Bela Vista, São Paulo - SP, 01310-200',
       google_maps_url:
         'https://www.google.com/maps/search/?api=1&query=Av.+Paulista,+1578+-+Bela+Vista,+Sao+Paulo+-+SP',
       provider_whatsapp: '+55 11 99999-0001',
-      provider_name: 'Mariana Costa (Prestador)',
+      provider_name: 'Walkiane Buàrque (Prestador)',
       open_hour: '08:00',
       close_hour: '19:00',
+      theme_palette: DEFAULT_THEME_PALETTE,
     },
     profiles: [
       {
@@ -183,40 +186,56 @@ function createInitialLocalStore(): LocalStore {
         id: 1,
         category_id: 1,
         name: 'Avaliação Presencial Completa',
-        description: 'Análise facial e corporal presencial para definir o melhor plano de tratamento sem custo.',
+        description: 'Análise facial e de fios presencial para definir o melhor protocolo personalizado sem custo.',
         price_cents: 0,
         duration_minutes: 30,
         requires_payment: false,
         is_evaluation: true,
         active: true,
+        photos: [...POC_BRAND_IMAGES],
         staff_ids: ['staff-1', 'staff-2'],
       },
       {
         id: 2,
-        category_id: 2,
-        name: 'Limpeza de Pele Profunda',
-        description: 'Higienização, extração ultrassônica, máscara calmante e LEDterapia.',
-        price_cents: 18000,
-        duration_minutes: 60,
+        category_id: 4,
+        name: 'Fiber Brow — Nano Fio Coreano',
+        description: 'Efeito natural das sobrancelhas com tecnologia coreana, preenchimento natural dos fios e autoestima em harmonia.',
+        price_cents: 58000,
+        duration_minutes: 90,
         requires_payment: true,
         is_evaluation: false,
         active: true,
-        staff_ids: ['staff-1'],
+        photos: ['/poc/fiber-brow.jpg', '/poc/wb-studio-card.png', '/poc/skincare-wb.jpg', '/poc/restauracao-fios.jpg'],
+        staff_ids: ['staff-1', 'staff-2'],
       },
       {
         id: 3,
         category_id: 2,
-        name: 'Peeling Revitalizante',
-        description: 'Renovação celular controlada para uniformização de textura e viço.',
-        price_cents: 26000,
-        duration_minutes: 45,
+        name: 'Cuidado Avançado com a Pele WB',
+        description: 'Renovação da pele, hidratação profunda e proteção avançada com protocolos personalizados.',
+        price_cents: 28000,
+        duration_minutes: 60,
         requires_payment: true,
         is_evaluation: false,
         active: true,
-        staff_ids: ['staff-1', 'staff-2'],
+        photos: ['/poc/skincare-wb.jpg', '/poc/wb-studio-card.png', '/poc/fiber-brow.jpg', '/poc/restauracao-fios.jpg'],
+        staff_ids: ['staff-1'],
       },
       {
         id: 4,
+        category_id: 4,
+        name: 'Restauração dos Fios — Brows Day 5D',
+        description: 'Tecnologia avançada para estimular o crescimento e recuperar sobrancelhas, cabelos e barba.',
+        price_cents: 42000,
+        duration_minutes: 60,
+        requires_payment: true,
+        is_evaluation: false,
+        active: true,
+        photos: ['/poc/restauracao-fios.jpg', '/poc/wb-studio-card.png', '/poc/fiber-brow.jpg', '/poc/skincare-wb.jpg'],
+        staff_ids: ['staff-2'],
+      },
+      {
+        id: 5,
         category_id: 3,
         name: 'Drenagem Linfática',
         description: 'Massagem terapêutica para redução de retenção de líquidos e bem-estar.',
@@ -225,19 +244,8 @@ function createInitialLocalStore(): LocalStore {
         requires_payment: true,
         is_evaluation: false,
         active: true,
+        photos: ['/poc/skincare-wb.jpg', '/poc/wb-studio-card.png', '/poc/restauracao-fios.jpg', '/poc/fiber-brow.jpg'],
         staff_ids: ['staff-1'],
-      },
-      {
-        id: 5,
-        category_id: 4,
-        name: 'Harmonização Facial',
-        description: 'Planejamento anatômico com preenchimento e bioestimulação personalizada.',
-        price_cents: 89000,
-        duration_minutes: 90,
-        requires_payment: true,
-        is_evaluation: false,
-        active: true,
-        staff_ids: ['staff-2'],
       },
     ],
     appointments: [
@@ -654,7 +662,7 @@ export const backend = {
         id: row.id,
         category_id: row.category_id,
         category_name: row.categories?.name || 'Geral',
-        category_color: row.categories?.color || '#059669',
+        category_color: row.categories?.color || '#C59B5F',
         name: row.name,
         description: row.description,
         price_cents: row.price_cents,
@@ -662,6 +670,7 @@ export const backend = {
         requires_payment: Boolean(row.requires_payment),
         is_evaluation: Boolean(row.is_evaluation),
         active: Boolean(row.active),
+        photos: Array.isArray(row.photos) && row.photos.length > 0 ? row.photos : [...POC_BRAND_IMAGES],
         staff: (row.service_staff || []).map((ss: any) => ss.profiles).filter(Boolean),
       }));
     }
@@ -674,11 +683,32 @@ export const backend = {
         const staff = store.profiles.filter((p) => p.role === 'staff' && s.staff_ids.includes(p.id));
         return {
           ...s,
+          photos: Array.isArray(s.photos) && s.photos.length > 0 ? s.photos : [...POC_BRAND_IMAGES],
           category_name: cat?.name || 'Geral',
-          category_color: cat?.color || '#059669',
+          category_color: cat?.color || '#C59B5F',
           staff,
         };
       });
+  },
+
+  async uploadServicePhoto(file: File): Promise<string> {
+    if (isSupabaseConfigured && supabase) {
+      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+      const filePath = `services/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      const { error } = await supabase.storage
+        .from('procedure-photos')
+        .upload(filePath, file, { upsert: true });
+      if (error) throw new Error(error.message);
+      const { data } = supabase.storage.from('procedure-photos').getPublicUrl(filePath);
+      return data.publicUrl;
+    }
+
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+      reader.readAsDataURL(file);
+    });
   },
 
   async saveService(
@@ -691,9 +721,15 @@ export const backend = {
       duration_minutes: number;
       is_evaluation: boolean;
       requires_payment: boolean;
+      photos: string[];
       staff_ids: string[];
     }
   ): Promise<void> {
+    const cleanPhotos = (payload.photos || []).map((p) => p.trim()).filter(Boolean);
+    if (cleanPhotos.length < 4) {
+      throw new Error(`Cada serviço deve ter no mínimo 4 fotos cadastradas (atual: ${cleanPhotos.length}/4).`);
+    }
+
     if (isSupabaseConfigured && supabase) {
       let serviceId = id;
       if (serviceId) {
@@ -707,6 +743,7 @@ export const backend = {
             duration_minutes: payload.duration_minutes,
             is_evaluation: payload.is_evaluation,
             requires_payment: !payload.is_evaluation,
+            photos: cleanPhotos,
           })
           .eq('id', serviceId);
         if (error) throw new Error(error.message);
@@ -722,6 +759,7 @@ export const backend = {
             duration_minutes: payload.duration_minutes,
             is_evaluation: payload.is_evaluation,
             requires_payment: !payload.is_evaluation,
+            photos: cleanPhotos,
             active: true,
           })
           .select('id')
@@ -743,6 +781,7 @@ export const backend = {
       const svc = store.services.find((s) => s.id === id);
       if (svc) {
         Object.assign(svc, payload, {
+          photos: cleanPhotos,
           price_cents: payload.is_evaluation ? 0 : payload.price_cents,
           requires_payment: !payload.is_evaluation,
         });
@@ -751,6 +790,7 @@ export const backend = {
       store.services.push({
         id: ++store.nextId,
         ...payload,
+        photos: cleanPhotos,
         price_cents: payload.is_evaluation ? 0 : payload.price_cents,
         requires_payment: !payload.is_evaluation,
         active: true,

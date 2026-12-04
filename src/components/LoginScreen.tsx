@@ -1,15 +1,17 @@
-import { useEffect, useState } from 'react';
-import { CalendarCheck2, Lock, ShieldCheck, Sparkles, UserPlus, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, Download, Sparkles, UserPlus, X } from 'lucide-react';
 import { backend } from '../lib/backend';
 import type { User } from '../types';
-import { InstallPrompt } from './InstallPrompt';
+import { usePwaInstall } from './InstallPrompt';
 
 interface LoginScreenProps {
   clinicName: string;
   onAuthenticated: (user: User) => void;
+  onOpenInstallModal: () => void;
 }
 
-export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
+export function LoginScreen({ clinicName, onAuthenticated, onOpenInstallModal }: LoginScreenProps) {
+  const { isInstalled, canNativePrompt, promptNativeInstall } = usePwaInstall();
   const [accounts, setAccounts] = useState<User[]>([]);
   const [showPicker, setShowPicker] = useState(false);
   const [showNewForm, setShowNewForm] = useState(false);
@@ -19,13 +21,20 @@ export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Slide-to-login state (NTWM style)
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const startXRef = useRef(0);
+  const maxTravelRef = useRef(250);
+
   useEffect(() => {
     if (!backend.isSupabaseReady) {
       backend.listDemoAccounts().then(setAccounts).catch(() => undefined);
     }
   }, []);
 
-  const handleGoogleButtonClick = async () => {
+  const triggerGoogleLogin = async () => {
     setError('');
     if (backend.isSupabaseReady) {
       setLoading(true);
@@ -34,10 +43,38 @@ export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Erro ao iniciar login com Google.');
         setLoading(false);
+        setDragX(0);
       }
       return;
     }
+    setDragX(0);
     setShowPicker(true);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (loading) return;
+    const trackWidth = trackRef.current?.clientWidth || 318;
+    maxTravelRef.current = Math.max(120, trackWidth - 62);
+    startXRef.current = e.clientX - dragX;
+    setDragging(true);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!dragging) return;
+    const next = Math.max(0, Math.min(maxTravelRef.current, e.clientX - startXRef.current));
+    setDragX(next);
+  };
+
+  const handlePointerUp = () => {
+    if (!dragging) return;
+    setDragging(false);
+    if (dragX >= maxTravelRef.current * 0.62) {
+      setDragX(maxTravelRef.current);
+      triggerGoogleLogin();
+    } else {
+      setDragX(0);
+    }
   };
 
   const loginWithDemoGoogle = async (payload: { email: string; name?: string; phone?: string }) => {
@@ -59,85 +96,100 @@ export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
     return { label: 'Espaço do Cliente', cls: 'bg-emerald-100 text-emerald-800' };
   };
 
+  const handleInstallAction = async () => {
+    if (canNativePrompt) {
+      await promptNativeInstall();
+    } else {
+      onOpenInstallModal();
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 text-white flex flex-col justify-between p-5 sm:p-8">
-      <header className="mx-auto flex w-full max-w-4xl items-center justify-between">
-        <div className="flex items-center gap-3">
-          <img
-            src="/icon-192.png"
-            alt="Studio Essence"
-            className="h-10 w-10 rounded-2xl shadow-lg shadow-emerald-500/20"
-          />
-          <div>
-            <p className="text-sm font-bold tracking-tight text-white">{clinicName}</p>
-            <p className="text-[11px] text-emerald-300/90">Web App Instalável (PWA)</p>
-          </div>
-        </div>
-        <InstallPrompt variant="hero" />
-      </header>
-
-      <main className="mx-auto my-8 grid w-full max-w-4xl gap-8 md:grid-cols-2 md:items-center">
-        <div className="space-y-5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-semibold text-emerald-300">
-            <Sparkles className="h-3.5 w-3.5" />
-            Cada cliente possui seu próprio espaço
-          </div>
-
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-            Sua agenda inteligente com <span className="text-emerald-400">login Google</span> e WhatsApp IA.
-          </h1>
-
-          <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-            Entre com sua conta Google, acesse seu espaço exclusivo para acompanhar suas agendas, escolha entre
-            agendamento com pagamento prévio ou avaliação presencial gratuita com localização no Google Maps.
-          </p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
-              <CalendarCheck2 className="h-5 w-5 text-emerald-400 mb-1.5" />
-              <p className="text-xs font-bold text-white">Confirmação via WhatsApp</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Lembrete 2h antes e acompanhamento automático por 3 dias.
-              </p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
-              <Lock className="h-5 w-5 text-sky-400 mb-1.5" />
-              <p className="text-xs font-bold text-white">Espaço Privado</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Cada cliente visualiza apenas suas próprias agendas e conversas.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-3xl bg-white p-6 sm:p-8 text-slate-900 shadow-2xl">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="text-xl font-extrabold text-slate-900">Entrar no seu espaço</h2>
-              <p className="text-xs text-slate-500 mt-1">
-                {backend.isSupabaseReady
-                  ? 'Autenticação Google oficial via Supabase Auth'
-                  : 'Acesso rápido com sua conta Google'}
-              </p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
-          </div>
-
-          {error && (
-            <div className="mb-4 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
-              {error}
-            </div>
-          )}
-
+    <div className="login-wrap px-6 py-8">
+      <div className="flex items-center justify-between">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-medium text-white/90">
+          <Sparkles className="h-3 w-3" />
+          Espaço Privado por Cliente
+        </span>
+        {!isInstalled && (
           <button
             type="button"
-            disabled={loading}
-            onClick={handleGoogleButtonClick}
-            className="flex w-full items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm font-bold text-slate-800 shadow-sm transition hover:bg-slate-50 hover:border-slate-300 active:scale-[0.99] disabled:opacity-50"
+            onClick={handleInstallAction}
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/20 px-3 py-1 text-[11px] font-semibold text-white hover:bg-white/25"
           >
-            <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
+            <Download className="h-3 w-3" />
+            Instalar
+          </button>
+        )}
+      </div>
+
+      {/* Hero central idêntico ao NTWM */}
+      <div className="flex flex-col items-center text-center my-auto py-8">
+        <div
+          className="flex items-center justify-center shadow-2xl"
+          style={{
+            width: 80,
+            height: 80,
+            borderRadius: 24,
+            background: 'rgba(255,255,255,0.1)',
+            border: '1px solid rgba(255,255,255,0.22)',
+          }}
+        >
+          <img src="/icon-192.png" alt={clinicName} className="h-14 w-14 rounded-2xl object-contain" />
+        </div>
+
+        <p className="mt-5 text-[13px] text-white/80 font-normal">Bem-vindo ao</p>
+        <h1 className="mt-1 text-[27px] font-bold tracking-tight leading-tight text-white">
+          {clinicName.split('—')[0].trim()}
+        </h1>
+        {clinicName.includes('—') && (
+          <p className="mt-0.5 text-sm font-medium text-white/85">{clinicName.split('—')[1].trim()}</p>
+        )}
+        <p className="mt-3 text-[13px] font-light text-white/75 max-w-[285px] leading-relaxed">
+          Agende com pagamento prévio ou avaliação presencial, acompanhe suas agendas e receba avisos no WhatsApp.
+        </p>
+
+        {/* Mini prévia das 3 imagens POC */}
+        <div className="mt-5 flex items-center justify-center gap-2">
+          {['/poc/fiber-brow.jpg', '/poc/skincare-wb.jpg', '/poc/restauracao-fios.jpg'].map((src) => (
+            <img
+              key={src}
+              src={src}
+              alt="Studio Beleza"
+              className="h-12 w-12 rounded-xl object-cover border border-white/25 shadow-md"
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Slide-to-login Google Pill idêntico ao NTWM */}
+      <div className="flex flex-col items-center gap-3.5 pb-4">
+        {error && (
+          <div className="w-full max-w-[318px] rounded-2xl bg-rose-500/20 border border-rose-300/40 px-3.5 py-2 text-center text-xs text-white">
+            {error}
+          </div>
+        )}
+
+        <div
+          ref={trackRef}
+          className="slide-track"
+          onClick={() => {
+            if (!dragging && dragX === 0) triggerGoogleLogin();
+          }}
+        >
+          <span className="slide-label flex items-center gap-1">
+            {loading ? 'Conectando ao Google...' : 'Deslize ou toque para entrar'}
+            {!loading && <ChevronRight className="h-3.5 w-3.5 opacity-75" />}
+          </span>
+          <div
+            className={`slide-thumb ${dragging ? 'dragging' : ''}`}
+            style={{ transform: `translateX(${dragX}px)` }}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+          >
+            <svg className="h-6 w-6" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 fill="#4285F4"
                 d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
@@ -155,56 +207,20 @@ export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
               />
             </svg>
-            {loading ? 'Conectando ao Google...' : 'Continuar com o Google'}
-          </button>
-
-          {!backend.isSupabaseReady && accounts.length > 0 && (
-            <div className="mt-5 rounded-2xl bg-slate-50 p-4 border border-slate-100">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2.5">
-                Modo Preview Local (Aguardando chaves Supabase)
-              </p>
-              <div className="space-y-2">
-                {accounts.map((acc) => {
-                  const badge = roleBadge(acc.role);
-                  return (
-                    <button
-                      key={acc.id}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => loginWithDemoGoogle({ email: acc.email })}
-                      className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left transition hover:border-emerald-400 hover:bg-emerald-50/40"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <img
-                          src={acc.avatar_url || ''}
-                          alt={acc.name}
-                          className="h-8 w-8 rounded-full bg-slate-200 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-slate-900">{acc.name}</p>
-                          <p className="truncate text-[11px] text-slate-500">{acc.email}</p>
-                        </div>
-                      </div>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.cls}`}>
-                        {badge.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          </div>
         </div>
-      </main>
 
-      <footer className="mx-auto w-full max-w-4xl text-center text-[11px] text-slate-400">
-        Instale este aplicativo via web no Android, iOS ou computador para acesso em tela cheia.
-      </footer>
+        <p className="text-[11px] text-white/65 text-center">
+          {backend.isSupabaseReady
+            ? 'Login oficial com Google via Supabase Auth'
+            : 'Modo Preview Local — conecte as chaves do Supabase na Vercel'}
+        </p>
+      </div>
 
       {showPicker && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 text-slate-900 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="w-full max-w-[390px] rounded-[22px] bg-white p-5 text-slate-900 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 font-bold text-slate-700">
                   G
@@ -224,7 +240,7 @@ export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
             </div>
 
             {!showNewForm ? (
-              <div className="mt-4 space-y-2">
+              <div className="mt-3.5 space-y-2 max-h-[60dvh] overflow-y-auto">
                 {accounts.map((acc) => {
                   const badge = roleBadge(acc.role);
                   return (
@@ -233,20 +249,20 @@ export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
                       type="button"
                       disabled={loading}
                       onClick={() => loginWithDemoGoogle({ email: acc.email })}
-                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200 p-3 text-left transition hover:border-emerald-500 hover:bg-emerald-50/40"
+                      className="flex w-full items-center justify-between gap-2.5 rounded-2xl border border-slate-200 p-2.5 text-left transition hover:bg-slate-50"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <img
                           src={acc.avatar_url || ''}
                           alt={acc.name}
-                          className="h-10 w-10 rounded-full bg-slate-100 shrink-0"
+                          className="h-9 w-9 rounded-full bg-slate-100 shrink-0"
                         />
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-bold text-slate-900">{acc.name}</p>
-                          <p className="truncate text-xs text-slate-500">{acc.email}</p>
+                          <p className="truncate text-xs font-bold text-slate-900">{acc.name}</p>
+                          <p className="truncate text-[11px] text-slate-500">{acc.email}</p>
                         </div>
                       </div>
-                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${badge.cls}`}>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.cls}`}>
                         {badge.label}
                       </span>
                     </button>
@@ -256,10 +272,10 @@ export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
                 <button
                   type="button"
                   onClick={() => setShowNewForm(true)}
-                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 py-3 text-xs font-bold text-slate-700 hover:border-emerald-500 hover:text-emerald-700"
+                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 py-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
                 >
                   <UserPlus className="h-4 w-4" />
-                  Usar outra conta Google (Criar novo espaço de cliente)
+                  Usar outra conta Google (Criar novo espaço)
                 </button>
               </div>
             ) : (
@@ -278,7 +294,7 @@ export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Ex: Juliana Martins"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
@@ -289,18 +305,18 @@ export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="juliana@gmail.com"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">WhatsApp para avisos</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">WhatsApp</label>
                   <input
                     required
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+55 11 99999-8888"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
                 <div className="flex gap-2 pt-2">
@@ -314,9 +330,9 @@ export function LoginScreen({ clinicName, onAuthenticated }: LoginScreenProps) {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-2/3 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    className="brand-btn w-2/3 rounded-xl py-2.5 text-xs font-bold"
                   >
-                    {loading ? 'Entrando...' : 'Criar meu Espaço e Entrar'}
+                    {loading ? 'Entrando...' : 'Criar Espaço e Entrar'}
                   </button>
                 </div>
               </form>

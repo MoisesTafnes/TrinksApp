@@ -1,0 +1,242 @@
+export interface ThemePalette {
+  preset_id: string;
+  name: string;
+  brand_dark: string;
+  brand_mid: string;
+  brand_primary: string;
+  brand_accent: string;
+  bg_color: string;
+  surface_color: string;
+  border_color: string;
+  text_color: string;
+}
+
+export const THEME_CACHE_KEY = 'wb_studio_theme_v1';
+
+export const POC_BRAND_IMAGES = [
+  '/poc/fiber-brow.jpg',
+  '/poc/skincare-wb.jpg',
+  '/poc/restauracao-fios.jpg',
+  '/poc/wb-studio-card.png',
+];
+
+export const DEFAULT_THEME_PALETTE: ThemePalette = {
+  preset_id: 'wb-champagne',
+  name: 'WB Ouro Champagne & Ônix',
+  brand_dark: '#14110F',
+  brand_mid: '#2E2218',
+  brand_primary: '#C59B5F',
+  brand_accent: '#9A723A',
+  bg_color: '#FBF7F0',
+  surface_color: '#FFFFFF',
+  border_color: '#E8DAC6',
+  text_color: '#1C1814',
+};
+
+export const THEME_PRESETS: ThemePalette[] = [
+  DEFAULT_THEME_PALETTE,
+  {
+    preset_id: 'ntwm-royal',
+    name: 'Novo Tempo Azul Royal',
+    brand_dark: '#0E1842',
+    brand_mid: '#1A2B66',
+    brand_primary: '#1F4AB8',
+    brand_accent: '#2552C4',
+    bg_color: '#F3F6FA',
+    surface_color: '#FFFFFF',
+    border_color: '#E5EAF2',
+    text_color: '#111827',
+  },
+  {
+    preset_id: 'rose-gold',
+    name: 'Rosé Gold Elegance',
+    brand_dark: '#2A151D',
+    brand_mid: '#4A2331',
+    brand_primary: '#C97B84',
+    brand_accent: '#9E525D',
+    bg_color: '#FDF7F8',
+    surface_color: '#FFFFFF',
+    border_color: '#F0D9DD',
+    text_color: '#241419',
+  },
+  {
+    preset_id: 'botanico-emerald',
+    name: 'Botânico & Esmeralda',
+    brand_dark: '#0F261F',
+    brand_mid: '#183D32',
+    brand_primary: '#1E7A5B',
+    brand_accent: '#145841',
+    bg_color: '#F4FAF7',
+    surface_color: '#FFFFFF',
+    border_color: '#D5E8DF',
+    text_color: '#10241C',
+  },
+  {
+    preset_id: 'nude-terracota',
+    name: 'Nude & Terracota',
+    brand_dark: '#291A14',
+    brand_mid: '#422A20',
+    brand_primary: '#B86B4B',
+    brand_accent: '#8E4B30',
+    bg_color: '#FCF7F4',
+    surface_color: '#FFFFFF',
+    border_color: '#EBD9CE',
+    text_color: '#241712',
+  },
+];
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return `rgba(197, 155, 95, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function applyThemePalette(palette?: ThemePalette | null): ThemePalette {
+  const p = { ...DEFAULT_THEME_PALETTE, ...(palette || {}) };
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement.style;
+    root.setProperty('--brand-dark', p.brand_dark);
+    root.setProperty('--brand-mid', p.brand_mid);
+    root.setProperty('--brand-primary', p.brand_primary);
+    root.setProperty('--brand-accent', p.brand_accent);
+    root.setProperty('--brand-soft', hexToRgba(p.brand_primary, 0.14));
+    root.setProperty('--brand-soft-border', hexToRgba(p.brand_primary, 0.35));
+    root.setProperty(
+      '--header-grad',
+      `linear-gradient(145deg, ${p.brand_dark} 0%, ${p.brand_mid} 54%, ${p.brand_accent} 100%)`
+    );
+    root.setProperty('--bg', p.bg_color);
+    root.setProperty('--desktop-bg', hexToRgba(p.brand_dark, 0.08));
+    root.setProperty('--surface', p.surface_color);
+    root.setProperty('--border', p.border_color);
+    root.setProperty('--text', p.text_color);
+
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', p.brand_dark);
+    }
+  }
+
+  try {
+    localStorage.setItem(THEME_CACHE_KEY, JSON.stringify(p));
+  } catch {
+    // ignore
+  }
+  return p;
+}
+
+export function loadCachedTheme(): ThemePalette {
+  try {
+    const raw = localStorage.getItem(THEME_CACHE_KEY);
+    if (raw) return { ...DEFAULT_THEME_PALETTE, ...(JSON.parse(raw) as Partial<ThemePalette>) };
+  } catch {
+    // ignore
+  }
+  return DEFAULT_THEME_PALETTE;
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  return (
+    '#' +
+    [r, g, b]
+      .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+export function extractPaletteFromImage(imageSrc: string, label = 'Paleta da Marca'): Promise<ThemePalette> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const size = 64;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        reject(new Error('Canvas indisponível.'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, size, size);
+      const data = ctx.getImageData(0, 0, size, size).data;
+
+      let darkSum = [0, 0, 0, 0];
+      let accentSum = [0, 0, 0, 0];
+      let lightSum = [0, 0, 0, 0];
+
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const a = data[i + 3];
+        if (a < 128) continue;
+
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const sat = max === 0 ? 0 : (max - min) / max;
+
+        if (lum < 75) {
+          darkSum[0] += r;
+          darkSum[1] += g;
+          darkSum[2] += b;
+          darkSum[3]++;
+        } else if (lum > 200) {
+          lightSum[0] += r;
+          lightSum[1] += g;
+          lightSum[2] += b;
+          lightSum[3]++;
+        } else if (sat > 0.18 || (lum >= 85 && lum <= 195)) {
+          const weight = sat > 0.25 ? 2 : 1;
+          accentSum[0] += r * weight;
+          accentSum[1] += g * weight;
+          accentSum[2] += b * weight;
+          accentSum[3] += weight;
+        }
+      }
+
+      const brandDark =
+        darkSum[3] > 0
+          ? rgbToHex(darkSum[0] / darkSum[3], darkSum[1] / darkSum[3], darkSum[2] / darkSum[3])
+          : '#14110F';
+      const primaryRgb =
+        accentSum[3] > 0
+          ? [accentSum[0] / accentSum[3], accentSum[1] / accentSum[3], accentSum[2] / accentSum[3]]
+          : [197, 155, 95];
+      const brandPrimary = rgbToHex(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
+      const brandAccent = rgbToHex(primaryRgb[0] * 0.78, primaryRgb[1] * 0.78, primaryRgb[2] * 0.78);
+      const brandMid = rgbToHex(
+        (parseInt(brandDark.slice(1, 3), 16) + primaryRgb[0] * 0.35) / 1.35,
+        (parseInt(brandDark.slice(3, 5), 16) + primaryRgb[1] * 0.35) / 1.35,
+        (parseInt(brandDark.slice(5, 7), 16) + primaryRgb[2] * 0.35) / 1.35
+      );
+      const bgColor =
+        lightSum[3] > 0
+          ? rgbToHex(
+              Math.min(252, lightSum[0] / lightSum[3] * 0.3 + 250 * 0.7),
+              Math.min(249, lightSum[1] / lightSum[3] * 0.3 + 247 * 0.7),
+              Math.min(246, lightSum[2] / lightSum[3] * 0.3 + 242 * 0.7)
+            )
+          : '#FBF7F0';
+
+      resolve({
+        preset_id: `custom-${Date.now()}`,
+        name: label,
+        brand_dark: brandDark,
+        brand_mid: brandMid,
+        brand_primary: brandPrimary,
+        brand_accent: brandAccent,
+        bg_color: bgColor,
+        surface_color: '#FFFFFF',
+        border_color: hexToRgba(brandPrimary, 0.28).startsWith('rgba') ? '#E6D8C5' : '#E5E7EB',
+        text_color: '#1C1814',
+      });
+    };
+    img.onerror = () => reject(new Error('Não foi possível ler as cores da imagem.'));
+    img.src = imageSrc;
+  });
+}

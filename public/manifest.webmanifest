@@ -1,13 +1,13 @@
 {
-  "name": "Studio Essence — Agenda & Espaço do Cliente",
-  "short_name": "Studio Essence",
-  "description": "Agendamento com pagamento prévio ou avaliação presencial, espaço exclusivo com login Google e assistente WhatsApp IA.",
+  "name": "WB — Studio Beleza",
+  "short_name": "Studio Beleza",
+  "description": "WB Studio Beleza Walkiane Buàrque — Agenda, Avaliação Presencial, Pagamento e Espaço do Cliente",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#14110F",
+  "theme_color": "#14110F",
   "lang": "pt-BR",
   "icons": [
     {

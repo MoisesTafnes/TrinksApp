@@ -107,36 +107,41 @@ export function WhatsAppSimulator({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="space-y-2.5">
         <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">Assistente WhatsApp & IA</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Notificações diferentes para cliente e prestador, confirmação por mensagem, lembrete 2h antes e follow-up
-            de 3 dias.
+          <h1 className="text-lg font-extrabold">Assistente WhatsApp & IA</h1>
+          <p className="text-[11px] opacity-70 mt-0.5">
+            Notificações diferentes para cliente e prestador, confirmação, lembrete 2h antes e follow-up de 3 dias.
           </p>
         </div>
 
         {isStaffOrAdmin && (
-          <div className="grid grid-cols-2 rounded-2xl bg-slate-200/80 p-1 shrink-0">
+          <div className="grid grid-cols-2 rounded-2xl bg-black/5 p-1">
             <button
               type="button"
               onClick={() => setPhoneTab('client')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                phoneTab === 'client' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-              }`}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-bold transition"
+              style={
+                phoneTab === 'client'
+                  ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
+                  : { color: '#64748b' }
+              }
             >
               <Smartphone className="h-3.5 w-3.5 text-emerald-600" />
-              Celular do Cliente
+              Celular Cliente
             </button>
             <button
               type="button"
               onClick={() => setPhoneTab('provider')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                phoneTab === 'provider' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-              }`}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-bold transition"
+              style={
+                phoneTab === 'provider'
+                  ? { backgroundColor: 'var(--surface)', color: 'var(--text)' }
+                  : { color: '#64748b' }
+              }
             >
               <Store className="h-3.5 w-3.5 text-indigo-600" />
-              Celular do Prestador
+              Celular Prestador
             </button>
           </div>
         )}
@@ -148,8 +153,8 @@ export function WhatsAppSimulator({
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 flex flex-col rounded-3xl border border-slate-200 bg-[#efeae2] overflow-hidden shadow-sm min-h-[460px] max-h-[580px]">
+      <div className="space-y-4">
+        <div className="flex flex-col rounded-3xl border border-slate-200 bg-[#efeae2] overflow-hidden shadow-sm min-h-[380px] max-h-[460px]">
           <div className="flex items-center justify-between bg-[#075e54] px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500 font-bold">

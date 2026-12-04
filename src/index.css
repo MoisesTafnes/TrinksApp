@@ -1,12 +1,202 @@
 @import "tailwindcss";
 
-@layer base {
+:root {
+  --brand-dark: #14110F;
+  --brand-mid: #2E2218;
+  --brand-primary: #C59B5F;
+  --brand-accent: #9A723A;
+  --brand-soft: rgba(197, 155, 95, 0.14);
+  --brand-soft-border: rgba(197, 155, 95, 0.35);
+  --header-grad: linear-gradient(145deg, #14110F 0%, #2E2218 54%, #9A723A 100%);
+  --bg: #FBF7F0;
+  --desktop-bg: rgba(20, 17, 15, 0.08);
+  --surface: #FFFFFF;
+  --border: #E8DAC6;
+  --text: #1C1814;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--desktop-bg);
+  color: var(--text);
+  min-height: 100dvh;
+}
+
+@media (max-width: 520px) {
+  html,
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    -webkit-tap-highlight-color: transparent;
+    background: var(--bg);
   }
 }
 
-.safe-bottom {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+.app-shell {
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  position: relative;
+  box-shadow: 0 0 42px rgba(15, 23, 42, 0.11);
+  padding-bottom: calc(74px + env(safe-area-inset-bottom));
+}
+
+/* Login NTWM-style */
+.login-wrap {
+  min-height: 100dvh;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--header-grad);
+  box-shadow: 0 0 42px rgba(15, 23, 42, 0.16);
+  color: #fff;
+}
+
+.slide-track {
+  position: relative;
+  width: 100%;
+  max-width: 318px;
+  height: 62px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  user-select: none;
+  touch-action: none;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.slide-label {
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 13.5px;
+  font-weight: 500;
+  pointer-events: none;
+  padding-left: 42px;
+}
+
+.slide-thumb {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  transition: transform 0.18s ease;
+}
+
+.slide-thumb.dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+/* Header & Bottom Nav NTWM-style */
+.ntwm-header {
+  background: var(--header-grad);
+  color: #fff;
+  border-radius: 0 0 22px 22px;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
+}
+
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 440px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  z-index: 40;
+  box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.06);
+}
+
+.install-banner {
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-soft-border);
+  border-radius: 16px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ntwm-modal-dark {
+  background: var(--header-grad);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 22px;
+  padding: 22px;
+  width: 100%;
+  max-width: 390px;
+  max-height: 86dvh;
+  overflow-y: auto;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.brand-btn {
+  background: var(--brand-primary);
+  color: #fff;
+  transition: filter 0.15s ease, transform 0.12s ease;
+}
+.brand-btn:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+.brand-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.brand-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.brand-btn-dark {
+  background: var(--brand-dark);
+  color: #fff;
+}
+
+.brand-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.045);
+}
+
+.brand-soft-box {
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-soft-border);
 }

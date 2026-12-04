@@ -86,13 +86,13 @@ export function AppointmentsList({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="space-y-2.5">
         <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">{title}</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <h1 className="text-lg font-extrabold">{title}</h1>
+          <p className="text-[11px] opacity-70 mt-0.5">
             {user.role === 'client'
               ? 'Espaço exclusivo com apenas os seus agendamentos e confirmações.'
-              : 'Visão completa de todos os clientes agendados, avaliações e registros fotográficos.'}
+              : 'Visão completa dos agendados, avaliações e fotos.'}
           </p>
         </div>
 
@@ -108,11 +108,12 @@ export function AppointmentsList({
               key={tab.id}
               type="button"
               onClick={() => setFilter(tab.id as typeof filter)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+              className="shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold border transition"
+              style={
                 filter === tab.id
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-              }`}
+                  ? { backgroundColor: 'var(--brand-dark)', color: '#fff', borderColor: 'var(--brand-dark)' }
+                  : { backgroundColor: 'var(--surface)', color: 'var(--text)', borderColor: 'var(--border)' }
+              }
             >
               {tab.label}
             </button>
@@ -138,7 +139,7 @@ export function AppointmentsList({
             return (
               <div
                 key={appt.id}
-                className="rounded-3xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm transition hover:border-slate-300"
+                className="brand-card p-4 transition"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1.5">
