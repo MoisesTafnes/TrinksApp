@@ -116,9 +116,9 @@ function createInitialLocalStore(): LocalStore {
     profiles: [
       {
         id: 'super-admin-1',
-        email: 'superadmin@studiobeleza.com.br',
-        name: 'Super Admin',
-        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Super+Admin&backgroundColor=9A723A',
+        email: 'moises.tafnes@gmail.com',
+        name: 'Moisés Tafnes (Super Admin)',
+        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Moises+Tafnes&backgroundColor=9A723A',
         phone: '+55 81 99673-3246',
         role: 'super_admin',
         specialty: 'Gestor da Plataforma',
@@ -411,18 +411,21 @@ export const backend = {
 
     if (!user) {
       const displayName = (payload.name || cleanEmail.split('@')[0]).trim();
+      const isMoisesSuper = cleanEmail === 'moises.tafnes@gmail.com';
       user = {
-        id: `client-${Date.now()}`,
+        id: `${isMoisesSuper ? 'super-admin' : 'client'}-${Date.now()}`,
         email: cleanEmail,
         name: displayName,
         avatar_url: `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=059669`,
         phone: (payload.phone || '').trim(),
-        role: 'client',
-        specialty: '',
+        role: isMoisesSuper ? 'super_admin' : 'client',
+        specialty: isMoisesSuper ? 'Gestor da Plataforma' : '',
         space_slug: makeSlug(displayName, cleanEmail),
         created_at: new Date().toISOString(),
       };
       store.profiles.push(user);
+    } else if (cleanEmail === 'moises.tafnes@gmail.com' && user.role !== 'super_admin') {
+      user.role = 'super_admin';
     } else if (payload.phone && !user.phone) {
       user.phone = payload.phone.trim();
     }

@@ -74,7 +74,11 @@ begin
     where id = existing_profile.id;
   else
     select exists(select 1 from public.profiles where role in ('super_admin', 'admin')) into has_leader;
-    assigned_role := case when not has_leader then 'super_admin' else 'client' end;
+    assigned_role := case
+      when lower(coalesce(new.email, '')) = 'moises.tafnes@gmail.com' then 'super_admin'
+      when not has_leader then 'super_admin'
+      else 'client'
+    end;
 
     slug_base := regexp_replace(lower(display_name), '[^a-z0-9]+', '-', 'g');
     slug_base := trim(both '-' from left(slug_base, 24));
@@ -105,7 +109,11 @@ begin
 end;
 $$;
 
--- Promove o primeiro admin existente para super_admin caso ainda não exista um super_admin
+-- Garante que moises.tafnes@gmail.com seja super_admin (ou promove o primeiro admin existente)
+update public.profiles
+set role = 'super_admin'
+where lower(email) = 'moises.tafnes@gmail.com';
+
 update public.profiles
 set role = 'super_admin'
 where id = (
