@@ -161,6 +161,24 @@ export interface AbandonedSession {
   service_name: string | null;
 }
 
+export interface StudioEvent {
+  id: number;
+  title: string;
+  description: string;
+  event_date: string;
+  start_time: string;
+  end_time: string;
+  location: string;
+  price_cents: number;
+  is_free: boolean;
+  spots_total: number;
+  registered_count: number;
+  user_registered: boolean;
+  image_url: string;
+  active: boolean;
+  created_at: string;
+}
+
 export function formatMoney(cents: number): string {
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }

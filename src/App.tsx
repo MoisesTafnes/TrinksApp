@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, CalendarCheck, Download, LogOut, Palette, User as UserIcon } from 'lucide-react';
+import { Calendar, CalendarCheck, CreditCard, Download, LogOut, Sparkles, User as UserIcon } from 'lucide-react';
 import { AdminPanel, ProfileAvatarPicker } from './components/AdminPanel';
 import { AppointmentsList } from './components/AppointmentsList';
 import { BookingHome } from './components/BookingHome';
 import { EvaluationActionModal } from './components/EvaluationActionModal';
+import { EventsPage } from './components/EventsPage';
 import { AutoInstallModal, showAppNotification } from './components/InstallPrompt';
 import { LoginScreen } from './components/LoginScreen';
+import { PaymentsPage } from './components/PaymentsPage';
 import { ProcedurePhotosModal } from './components/ProcedurePhotosModal';
 import { backend } from './lib/backend';
 import { supabase } from './lib/supabase';
-import { applyThemePalette, loadCachedTheme, THEME_PRESETS, type ThemePalette } from './lib/theme';
-import type { Appointment, Category, ClinicSettings, Service, StaffMember, User } from './types';
+import { applyThemePalette, loadCachedTheme } from './lib/theme';
+import type { Appointment, Category, ClinicSettings, Service, StaffMember, StudioEvent, User } from './types';
 
-type ActiveTab = 'home' | 'appointments' | 'profile';
+type ActiveTab = 'home' | 'appointments' | 'payments' | 'events' | 'profile';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
-  const [clientPalette, setClientPalette] = useState<ThemePalette>(() => loadCachedTheme());
-  const [showAllClientPalettes, setShowAllClientPalettes] = useState(false);
   const [forceInstallModal, setForceInstallModal] = useState(false);
 
   const [clinic, setClinic] = useState<ClinicSettings | null>(null);
@@ -27,6 +27,7 @@ export default function App() {
   const [services, setServices] = useState<Service[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [events, setEvents] = useState<StudioEvent[]>([]);
 
   const [evalModalAppt, setEvalModalAppt] = useState<Appointment | null>(null);
   const [photosModalAppt, setPhotosModalAppt] = useState<Appointment | null>(null);
@@ -46,8 +47,7 @@ export default function App() {
       backend.getStaff(),
     ]);
     setClinic(cl);
-    const applied = applyThemePalette(cl.theme_palette || loadCachedTheme());
-    setClientPalette(applied);
+    applyThemePalette(cl.theme_palette || loadCachedTheme());
     setCategories(cats);
     setServices(svcs);
     setStaff(st);
@@ -56,13 +56,19 @@ export default function App() {
   const loadAppointments = useCallback(async (activeUser: User | null) => {
     if (!activeUser) {
       setAppointments([]);
+      setEvents([]);
       return;
     }
     try {
-      const list = await backend.getAppointments(activeUser);
+      const [list, evs] = await Promise.all([
+        backend.getAppointments(activeUser),
+        backend.getEvents(activeUser),
+      ]);
       setAppointments(list);
+      setEvents(evs);
     } catch {
       setAppointments([]);
+      setEvents([]);
     }
   }, []);
 
@@ -137,11 +143,13 @@ export default function App() {
     );
   }
 
-  const appointmentsLabel = user.role === 'client' ? 'Minhas Agendas' : 'Agendados';
+  const appointmentsLabel = user.role === 'client' ? 'Agendas' : 'Agendados';
 
   const navItems: Array<{ id: ActiveTab; label: string; icon: typeof Calendar }> = [
     { id: 'home', label: 'Agenda', icon: Calendar },
     { id: 'appointments', label: appointmentsLabel, icon: CalendarCheck },
+    { id: 'payments', label: 'Pagamentos', icon: CreditCard },
+    { id: 'events', label: 'Eventos', icon: Sparkles },
     { id: 'profile', label: 'Perfil', icon: UserIcon },
   ];
 
@@ -151,6 +159,8 @@ export default function App() {
       eyebrow: user.role === 'client' ? 'MINHA AGENDA' : 'PAINEL',
       title: user.role === 'client' ? 'Minhas Agendas' : 'Agendamentos',
     },
+    payments: { eyebrow: 'FINANCEIRO', title: 'Pagamentos' },
+    events: { eyebrow: 'STUDIO', title: 'Eventos' },
     profile: { eyebrow: 'CONTA', title: 'Perfil' },
   };
 
@@ -227,6 +237,24 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'payments' && (
+            <PaymentsPage
+              user={user}
+              clinicName={clinic.name}
+              appointments={appointments}
+              onRefresh={() => loadAppointments(user)}
+            />
+          )}
+
+          {activeTab === 'events' && (
+            <EventsPage
+              user={user}
+              clinic={clinic}
+              events={events}
+              onRefresh={() => loadAppointments(user)}
+            />
+          )}
+
           {activeTab === 'profile' &&
             (user.role === 'admin' ? (
               <AdminPanel
@@ -248,62 +276,6 @@ export default function App() {
 
                 <section className="space-y-2.5">
                   <p className="text-center text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
-                    PALETA DA MARCA
-                  </p>
-                  <div className="space-y-2.5">
-                    {(showAllClientPalettes ? THEME_PRESETS : THEME_PRESETS.slice(0, 3)).map((preset) => {
-                      const active = clientPalette.preset_id === preset.preset_id;
-                      return (
-                        <button
-                          key={preset.preset_id}
-                          type="button"
-                          onClick={() => {
-                            const next = applyThemePalette(preset);
-                            setClientPalette(next);
-                          }}
-                          className="flex w-full items-center justify-between gap-3 rounded-[20px] border px-4 py-3.5 text-left transition"
-                          style={{
-                            backgroundColor: 'var(--surface)',
-                            borderColor: active ? 'var(--brand-primary)' : 'var(--border)',
-                            borderWidth: active ? '1.5px' : '1px',
-                          }}
-                        >
-                          <div className="min-w-0">
-                            <p className="text-[13.5px] font-extrabold truncate">{preset.name}</p>
-                            <p className="mt-0.5 text-[11px] font-medium uppercase opacity-55 tracking-wide">
-                              {preset.brand_dark} · {preset.brand_primary} · {preset.bg_color}
-                            </p>
-                          </div>
-                          <div className="flex items-center shrink-0">
-                            {[preset.brand_dark, preset.brand_primary, preset.bg_color].map((hex, idx) => (
-                              <span
-                                key={`${preset.preset_id}-cl-${idx}`}
-                                className="h-6 w-6 rounded-full border border-black/10 -ml-1 first:ml-0"
-                                style={{ backgroundColor: hex }}
-                              />
-                            ))}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {THEME_PRESETS.length > 3 && (
-                    <div className="flex justify-center pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setShowAllClientPalettes((v) => !v)}
-                        className="inline-flex items-center gap-1 rounded-full border bg-white px-3.5 py-1 text-[11px] font-bold opacity-75 hover:opacity-100"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        <Palette className="h-3 w-3" style={{ color: 'var(--brand-accent)' }} />
-                        {showAllClientPalettes ? 'Mostrar menos cores' : `Ver mais cores (+${THEME_PRESETS.length - 3})`}
-                      </button>
-                    </div>
-                  )}
-                </section>
-
-                <section className="space-y-2.5">
-                  <p className="text-center text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
                     PREFERÊNCIAS
                   </p>
                   <form
@@ -317,7 +289,7 @@ export default function App() {
                         type="tel"
                         value={phoneInput}
                         onChange={(e) => setPhoneInput(e.target.value)}
-                        placeholder="+55 11 99999-9999"
+                        placeholder="+55 81 99999-9999"
                         className="flex-1 rounded-xl border px-3 py-2 text-xs"
                         style={{ borderColor: 'var(--border)' }}
                       />
@@ -346,19 +318,6 @@ export default function App() {
                       Sair
                     </button>
                   </div>
-                  {THEME_PRESETS.length > 3 && (
-                    <div className="flex justify-center pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setShowAllClientPalettes((v) => !v)}
-                        className="inline-flex items-center gap-1 rounded-full border bg-white px-3.5 py-1 text-[11px] font-bold opacity-75 hover:opacity-100"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        <Palette className="h-3 w-3" style={{ color: 'var(--brand-accent)' }} />
-                        {showAllClientPalettes ? 'Mostrar menos cores' : `Ver mais cores (+${THEME_PRESETS.length - 3})`}
-                      </button>
-                    </div>
-                  )}
                 </section>
               </div>
             ))}

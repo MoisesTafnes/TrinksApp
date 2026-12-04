@@ -7,6 +7,7 @@ import {
   type ClinicSettings,
   type Service,
   type StaffMember,
+  type StudioEvent,
   type TimeSlot,
   type User,
   type WhatsAppAgentStatus,
@@ -70,6 +71,8 @@ interface LocalStore {
   }>;
   whatsapp_messages: WhatsAppMessage[];
   whatsapp_agent: WhatsAppAgentStatus;
+  events: Array<Omit<StudioEvent, 'registered_count' | 'user_registered'>>;
+  event_registrations: Array<{ id: number; event_id: number; user_id: string; created_at: string }>;
   nextId: number;
 }
 
@@ -164,6 +167,8 @@ function createInitialLocalStore(): LocalStore {
       last_error: '',
       updated_at: now,
     },
+    events: [],
+    event_registrations: [],
   };
 }
 
@@ -1845,5 +1850,178 @@ export const backend = {
         service_name: svc?.name || null,
       };
     });
+  },
+
+  // ---------------- PAGAMENTOS & EVENTOS ----------------
+  async markAppointmentPaid(appointmentId: number, paymentMethod: 'pix' | 'card'): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('appointments')
+        .update({ payment_status: 'paid', payment_method: paymentMethod })
+        .eq('id', appointmentId);
+      if (error) throw new Error(error.message);
+      return;
+    }
+
+    const store = getLocalStore();
+    const row = store.appointments.find((a) => a.id === appointmentId);
+    if (!row) throw new Error('Agendamento não encontrado.');
+    row.payment_status = 'paid';
+    row.payment_method = paymentMethod;
+    saveLocalStore(store);
+  },
+
+  async getEvents(user: User | null): Promise<StudioEvent[]> {
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const [{ data: rows, error }, { data: regs }] = await Promise.all([
+          supabase.from('studio_events').select('*').eq('active', true).order('event_date', { ascending: true }),
+          user
+            ? supabase.from('event_registrations').select('event_id, user_id')
+            : Promise.resolve({ data: [] as Array<{ event_id: number; user_id: string }> }),
+        ]);
+        if (!error && rows) {
+          const regList = (regs || []) as Array<{ event_id: number; user_id: string }>;
+          return rows.map((row: any) => {
+            const eventRegs = regList.filter((r) => Number(r.event_id) === Number(row.id));
+            return {
+              ...row,
+              registered_count: eventRegs.length,
+              user_registered: Boolean(user && eventRegs.some((r) => r.user_id === user.id)),
+            } as StudioEvent;
+          });
+        }
+      } catch {
+        // Fallback local se migration_v5.sql ainda não foi executada no Supabase
+      }
+    }
+
+    const store = getLocalStore();
+    const evs = store.events || [];
+    const regs = store.event_registrations || [];
+    return evs
+      .filter((e) => e.active)
+      .map((e) => {
+        const eventRegs = regs.filter((r) => r.event_id === e.id);
+        return {
+          ...e,
+          registered_count: eventRegs.length,
+          user_registered: Boolean(user && eventRegs.some((r) => r.user_id === user.id)),
+        };
+      });
+  },
+
+  async saveEvent(
+    id: number | null,
+    payload: {
+      title: string;
+      description: string;
+      event_date: string;
+      start_time: string;
+      end_time: string;
+      location: string;
+      price_cents: number;
+      is_free: boolean;
+      spots_total: number;
+      image_url: string;
+    }
+  ): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const rowData = {
+        title: payload.title.trim(),
+        description: payload.description.trim(),
+        event_date: payload.event_date,
+        start_time: payload.start_time,
+        end_time: payload.end_time,
+        location: payload.location.trim(),
+        price_cents: payload.is_free ? 0 : payload.price_cents,
+        is_free: payload.is_free,
+        spots_total: Math.max(1, payload.spots_total || 20),
+        image_url: payload.image_url.trim(),
+        active: true,
+      };
+      if (id) {
+        const { error } = await supabase.from('studio_events').update(rowData).eq('id', id);
+        if (error) throw new Error(error.message);
+      } else {
+        const { error } = await supabase.from('studio_events').insert(rowData);
+        if (error) throw new Error(error.message);
+      }
+      return;
+    }
+
+    const store = getLocalStore();
+    store.events = store.events || [];
+    if (id) {
+      const idx = store.events.findIndex((e) => e.id === id);
+      if (idx >= 0) {
+        store.events[idx] = {
+          ...store.events[idx],
+          ...payload,
+          price_cents: payload.is_free ? 0 : payload.price_cents,
+        };
+      }
+    } else {
+      store.events.push({
+        id: ++store.nextId,
+        ...payload,
+        price_cents: payload.is_free ? 0 : payload.price_cents,
+        active: true,
+        created_at: new Date().toISOString(),
+      });
+    }
+    saveLocalStore(store);
+  },
+
+  async deleteEvent(id: number): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('studio_events').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    const store = getLocalStore();
+    store.events = (store.events || []).filter((e) => e.id !== id);
+    store.event_registrations = (store.event_registrations || []).filter((r) => r.event_id !== id);
+    saveLocalStore(store);
+  },
+
+  async toggleEventRegistration(user: User, eventId: number): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { data: existing } = await supabase
+        .from('event_registrations')
+        .select('id')
+        .eq('event_id', eventId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (existing) {
+        const { error } = await supabase.from('event_registrations').delete().eq('id', existing.id);
+        if (error) throw new Error(error.message);
+      } else {
+        const { error } = await supabase.from('event_registrations').insert({
+          event_id: eventId,
+          user_id: user.id,
+        });
+        if (error) throw new Error(error.message);
+      }
+      return;
+    }
+
+    const store = getLocalStore();
+    store.event_registrations = store.event_registrations || [];
+    const existingIdx = store.event_registrations.findIndex(
+      (r) => r.event_id === eventId && r.user_id === user.id
+    );
+    if (existingIdx >= 0) {
+      store.event_registrations.splice(existingIdx, 1);
+    } else {
+      store.event_registrations.push({
+        id: ++store.nextId,
+        event_id: eventId,
+        user_id: user.id,
+        created_at: new Date().toISOString(),
+      });
+    }
+    saveLocalStore(store);
   },
 };

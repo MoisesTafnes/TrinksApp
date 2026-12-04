@@ -1,0 +1,419 @@
+import { useMemo, useState } from 'react';
+import { Check, CheckCircle2, CreditCard, QrCode, Receipt, X } from 'lucide-react';
+import { backend } from '../lib/backend';
+import { formatDateBR, formatMoney, type Appointment, type User } from '../types';
+
+interface PaymentsPageProps {
+  user: User;
+  clinicName: string;
+  appointments: Appointment[];
+  onRefresh: () => Promise<void>;
+}
+
+export function PaymentsPage({ user, clinicName, appointments, onRefresh }: PaymentsPageProps) {
+  const [filter, setFilter] = useState<'all' | 'paid' | 'unpaid'>('all');
+  const [payModalAppt, setPayModalAppt] = useState<Appointment | null>(null);
+  const [receiptAppt, setReceiptAppt] = useState<Appointment | null>(null);
+  const [chosenMethod, setChosenMethod] = useState<'pix' | 'card'>('pix');
+  const [busy, setBusy] = useState(false);
+
+  const isStaffOrAdmin = user.role === 'admin' || user.role === 'staff';
+
+  const payableAppointments = useMemo(
+    () => appointments.filter((a) => a.type === 'paid' && a.status !== 'cancelled'),
+    [appointments]
+  );
+
+  const paidItems = useMemo(
+    () => payableAppointments.filter((a) => a.payment_status === 'paid'),
+    [payableAppointments]
+  );
+  const unpaidItems = useMemo(
+    () => payableAppointments.filter((a) => a.payment_status !== 'paid'),
+    [payableAppointments]
+  );
+
+  const totalPaidCents = useMemo(
+    () => paidItems.reduce((acc, a) => acc + (a.amount_cents || 0), 0),
+    [paidItems]
+  );
+  const totalUnpaidCents = useMemo(
+    () => unpaidItems.reduce((acc, a) => acc + (a.amount_cents || 0), 0),
+    [unpaidItems]
+  );
+
+  const filtered = useMemo(() => {
+    if (filter === 'paid') return paidItems;
+    if (filter === 'unpaid') return unpaidItems;
+    return payableAppointments;
+  }, [payableAppointments, paidItems, unpaidItems, filter]);
+
+  const handleConfirmPayment = async (appt: Appointment, method: 'pix' | 'card') => {
+    setBusy(true);
+    try {
+      await backend.markAppointmentPaid(appt.id, method);
+      setPayModalAppt(null);
+      await onRefresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* 3 KPI Stat Cards */}
+      <div className="grid grid-cols-3 gap-2.5">
+        <div
+          className="rounded-[20px] border py-3.5 px-2 text-center"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+            boxShadow: '0 4px 16px rgba(20, 17, 15, 0.04)',
+          }}
+        >
+          <p className="text-[15px] font-extrabold leading-none truncate">
+            {formatMoney(totalPaidCents)}
+          </p>
+          <p className="mt-1.5 text-[11px] font-medium opacity-60">
+            {isStaffOrAdmin ? 'Recebido' : 'Total pago'}
+          </p>
+        </div>
+
+        <div
+          className="rounded-[20px] border py-3.5 px-2 text-center"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+            boxShadow: '0 4px 16px rgba(20, 17, 15, 0.04)',
+          }}
+        >
+          <p className="text-[15px] font-extrabold leading-none truncate">
+            {isStaffOrAdmin ? formatMoney(totalUnpaidCents) : unpaidItems.length}
+          </p>
+          <p className="mt-1.5 text-[11px] font-medium opacity-60">
+            {isStaffOrAdmin ? 'A receber' : 'Pendentes'}
+          </p>
+        </div>
+
+        <div
+          className="rounded-[20px] border py-3.5 px-2 text-center"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+            boxShadow: '0 4px 16px rgba(20, 17, 15, 0.04)',
+          }}
+        >
+          <p className="text-[20px] font-extrabold leading-none">
+            {isStaffOrAdmin ? payableAppointments.length : paidItems.length}
+          </p>
+          <p className="mt-1.5 text-[11px] font-medium opacity-60">
+            {isStaffOrAdmin ? 'Lançamentos' : 'Recibos'}
+          </p>
+        </div>
+      </div>
+
+      {/* Filtros horizontais */}
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1 justify-start sm:justify-center">
+        {[
+          { id: 'all', label: 'Todos' },
+          { id: 'paid', label: 'Pagos' },
+          { id: 'unpaid', label: 'Pendentes' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setFilter(tab.id as typeof filter)}
+            className="shrink-0 rounded-full px-4 py-1.5 text-xs font-bold border transition"
+            style={
+              filter === tab.id
+                ? { backgroundColor: 'var(--brand-dark)', color: '#fff', borderColor: 'var(--brand-dark)' }
+                : { backgroundColor: 'var(--surface)', color: 'var(--text)', borderColor: 'var(--border)' }
+            }
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {filtered.length === 0 ? (
+        <div
+          className="rounded-[24px] border p-8 text-center"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+            boxShadow: '0 6px 22px rgba(20, 17, 15, 0.045)',
+          }}
+        >
+          <p className="text-xs font-bold">Nenhum pagamento registrado ainda.</p>
+          <p className="text-[11px] opacity-65 mt-1">
+            Pagamentos de tratamentos agendados aparecerão aqui com comprovante.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3.5">
+          {filtered.map((appt) => {
+            const isPaid = appt.payment_status === 'paid';
+            const methodLabel =
+              appt.payment_method === 'pix'
+                ? 'Pix'
+                : appt.payment_method === 'card'
+                  ? 'Cartão'
+                  : 'A definir';
+
+            return (
+              <article
+                key={appt.id}
+                className="rounded-[24px] border p-5 space-y-3.5"
+                style={{
+                  backgroundColor: 'var(--surface)',
+                  borderColor: 'var(--border)',
+                  boxShadow: '0 6px 22px rgba(20, 17, 15, 0.045)',
+                }}
+              >
+                <div className="flex items-center justify-center gap-2 flex-wrap">
+                  <span
+                    className="rounded-full px-3 py-1 text-[11px] font-bold"
+                    style={{
+                      backgroundColor: appt.category_color ? `${appt.category_color}1D` : '#F3ECFF',
+                      color: appt.category_color || '#6D28D9',
+                    }}
+                  >
+                    {appt.category_name}
+                  </span>
+
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold"
+                    style={{
+                      backgroundColor: isPaid ? '#E3F7ED' : '#FEF3C7',
+                      color: isPaid ? '#166534' : '#92400E',
+                    }}
+                  >
+                    {isPaid && <Check className="h-3 w-3 stroke-[2.5]" />}
+                    {isPaid ? `Pago via ${methodLabel}` : 'Aguardando pagamento'}
+                  </span>
+                </div>
+
+                <h3 className="text-[16px] font-extrabold text-center leading-snug">
+                  {appt.service_name}
+                </h3>
+
+                <div
+                  className="rounded-[18px] border px-4 py-1 divide-y text-xs"
+                  style={{
+                    backgroundColor: 'var(--bg)',
+                    borderColor: 'var(--border)',
+                  }}
+                >
+                  <div
+                    className="flex items-center justify-between gap-2 py-2.5"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <span className="opacity-60">Data e horário</span>
+                    <span className="font-bold">
+                      {formatDateBR(appt.date)} · {appt.start_time}
+                    </span>
+                  </div>
+
+                  {isStaffOrAdmin && (
+                    <div
+                      className="flex items-center justify-between gap-2 py-2.5"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <span className="opacity-60">Cliente</span>
+                      <span className="font-bold text-right">{appt.client_name}</span>
+                    </div>
+                  )}
+
+                  <div
+                    className="flex items-center justify-between gap-2 py-2.5"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <span className="opacity-60">Forma</span>
+                    <span className="font-bold">{methodLabel}</span>
+                  </div>
+
+                  <div
+                    className="flex items-center justify-between gap-2 py-2.5"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <span className="opacity-60">Valor</span>
+                    <span className="font-extrabold" style={{ color: 'var(--brand-accent)' }}>
+                      {formatMoney(appt.amount_cents)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-0.5">
+                  {isPaid ? (
+                    <button
+                      type="button"
+                      onClick={() => setReceiptAppt(appt)}
+                      className="brand-btn-dark w-full inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
+                    >
+                      <Receipt className="h-3.5 w-3.5" />
+                      Ver comprovante
+                    </button>
+                  ) : isStaffOrAdmin ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleConfirmPayment(appt, 'pix')}
+                      className="brand-btn w-full inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Confirmar recebimento
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChosenMethod('pix');
+                        setPayModalAppt(appt);
+                      }}
+                      className="brand-btn w-full inline-flex items-center justify-center gap-1.5 rounded-2xl py-3 text-xs font-extrabold"
+                    >
+                      <QrCode className="h-3.5 w-3.5" />
+                      Pagar agora ({formatMoney(appt.amount_cents)})
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal de Pagamento */}
+      {payModalAppt && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-[380px] rounded-[24px] bg-white p-5 text-slate-900 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-extrabold">Efetuar Pagamento</h3>
+                <p className="text-xs text-slate-500">
+                  {payModalAppt.service_name} · {formatMoney(payModalAppt.amount_cents)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayModalAppt(null)}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setChosenMethod('pix')}
+                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold"
+                style={
+                  chosenMethod === 'pix'
+                    ? { borderColor: 'var(--brand-primary)', backgroundColor: 'var(--brand-soft)' }
+                    : { borderColor: '#e2e8f0' }
+                }
+              >
+                <QrCode className="h-4 w-4" />
+                Pix
+              </button>
+              <button
+                type="button"
+                onClick={() => setChosenMethod('card')}
+                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold"
+                style={
+                  chosenMethod === 'card'
+                    ? { borderColor: 'var(--brand-primary)', backgroundColor: 'var(--brand-soft)' }
+                    : { borderColor: '#e2e8f0' }
+                }
+              >
+                <CreditCard className="h-4 w-4" />
+                Cartão
+              </button>
+            </div>
+
+            {chosenMethod === 'pix' && (
+              <div className="rounded-2xl bg-slate-50 p-4 text-center border border-slate-200">
+                <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-2xl bg-white border border-slate-200">
+                  <QrCode className="h-16 w-16 text-slate-800" />
+                </div>
+                <p className="mt-2.5 text-xs font-bold">{formatMoney(payModalAppt.amount_cents)}</p>
+                <p className="mt-1 text-[10px] text-slate-500 break-all bg-white rounded-lg p-2 border border-slate-100">
+                  00020126580014BR.GOV.BCB.PIX0136wb-studio-beleza-pix
+                </p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleConfirmPayment(payModalAppt, chosenMethod)}
+              className="brand-btn w-full rounded-2xl py-3 text-xs font-extrabold"
+            >
+              {busy ? 'Confirmando...' : `Confirmar pagamento (${chosenMethod === 'pix' ? 'Pix' : 'Cartão'})`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Comprovante */}
+      {receiptAppt && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-[360px] rounded-[24px] bg-white p-5 text-slate-900 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                <h3 className="text-sm font-extrabold">Comprovante de Pagamento</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptAppt(null)}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="rounded-2xl bg-slate-50 p-4 space-y-2 text-xs border border-slate-100">
+              <p className="font-extrabold text-center text-slate-800">{clinicName}</p>
+              <div className="flex justify-between pt-2 border-t border-slate-200">
+                <span className="text-slate-500">Protocolo</span>
+                <span className="font-bold">#{receiptAppt.id}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Serviço</span>
+                <span className="font-bold text-right">{receiptAppt.service_name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Cliente</span>
+                <span className="font-bold text-right">{receiptAppt.client_name}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Data</span>
+                <span className="font-bold">{formatDateBR(receiptAppt.date)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Pagamento</span>
+                <span className="font-bold uppercase">{receiptAppt.payment_method || 'Pix'}</span>
+              </div>
+              <div className="flex justify-between pt-2 border-t border-slate-200 text-sm">
+                <span className="font-bold">Valor pago</span>
+                <span className="font-extrabold text-emerald-700">
+                  {formatMoney(receiptAppt.amount_cents)}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setReceiptAppt(null)}
+              className="brand-btn-dark w-full rounded-2xl py-2.5 text-xs font-bold"
+            >
+              Fechar comprovante
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
