@@ -13,9 +13,9 @@ import {
   type WhatsAppMessage,
 } from '../types';
 import { isSupabaseConfigured, supabase } from './supabase';
-import { DEFAULT_THEME_PALETTE, POC_BRAND_IMAGES } from './theme';
+import { DEFAULT_THEME_PALETTE } from './theme';
 
-const LOCAL_DB_KEY = 'wall_studio_local_db_v2';
+const LOCAL_DB_KEY = 'wall_studio_local_db_v3';
 const LOCAL_USER_KEY = 'wall_studio_local_user_id';
 
 interface LocalStore {
@@ -73,14 +73,8 @@ interface LocalStore {
   nextId: number;
 }
 
-function getTomorrow(): string {
-  const d = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 function createInitialLocalStore(): LocalStore {
   const now = new Date().toISOString();
-  const tomorrow = getTomorrow();
 
   return {
     nextId: 100,
@@ -90,8 +84,8 @@ function createInitialLocalStore(): LocalStore {
       address: 'Av. Paulista, 1578 - Bela Vista, São Paulo - SP, 01310-200',
       google_maps_url:
         'https://www.google.com/maps/search/?api=1&query=Av.+Paulista,+1578+-+Bela+Vista,+Sao+Paulo+-+SP',
-      provider_whatsapp: '+55 11 99999-0001',
-      provider_name: 'Walkiane Buàrque (Prestador)',
+      provider_whatsapp: '+55 81 99673-3246',
+      provider_name: 'Walkiane Buàrque',
       open_hour: '08:00',
       close_hour: '19:00',
       theme_palette: DEFAULT_THEME_PALETTE,
@@ -99,57 +93,24 @@ function createInitialLocalStore(): LocalStore {
     profiles: [
       {
         id: 'admin-1',
-        email: 'admin@studioessence.com.br',
-        name: 'Mariana Costa',
-        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Mariana+Costa&backgroundColor=0f172a',
-        phone: '+55 11 99999-0001',
+        email: 'admin@studiobeleza.com.br',
+        name: 'Administrador Studio',
+        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Admin+Studio&backgroundColor=0f172a',
+        phone: '+55 81 99673-3246',
         role: 'admin',
-        specialty: 'Gestão & Coordenação Clínica',
-        space_slug: 'admin-studio-essence',
-        created_at: now,
-      },
-      {
-        id: 'staff-1',
-        email: 'camila.silva@studioessence.com.br',
-        name: 'Dra. Camila Silva',
-        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Camila+Silva&backgroundColor=059669',
-        phone: '+55 11 99999-0002',
-        role: 'staff',
-        specialty: 'Esteticista Facial & Corporal',
-        space_slug: 'staff-camila-silva',
-        created_at: now,
-      },
-      {
-        id: 'staff-2',
-        email: 'rafael.mendes@studioessence.com.br',
-        name: 'Dr. Rafael Mendes',
-        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Rafael+Mendes&backgroundColor=4f46e5',
-        phone: '+55 11 99999-0003',
-        role: 'staff',
-        specialty: 'Biomédico Esteta & Harmonização',
-        space_slug: 'staff-rafael-mendes',
+        specialty: 'Proprietária / Especialista',
+        space_slug: 'admin-studio-beleza',
         created_at: now,
       },
       {
         id: 'client-1',
-        email: 'ana.oliveira@gmail.com',
-        name: 'Ana Oliveira',
-        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Ana+Oliveira&backgroundColor=0284c7',
-        phone: '+55 11 98888-1111',
+        email: 'cliente.teste@gmail.com',
+        name: 'Cliente Teste',
+        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Cliente+Teste&backgroundColor=0284c7',
+        phone: '',
         role: 'client',
         specialty: '',
-        space_slug: 'espaco-ana-oliveira',
-        created_at: now,
-      },
-      {
-        id: 'client-2',
-        email: 'lucas.pereira@gmail.com',
-        name: 'Lucas Pereira',
-        avatar_url: 'https://api.dicebear.com/9.x/initials/svg?seed=Lucas+Pereira&backgroundColor=7c3aed',
-        phone: '+55 11 97777-2222',
-        role: 'client',
-        specialty: '',
-        space_slug: 'espaco-lucas-pereira',
+        space_slug: 'espaco-cliente-teste',
         created_at: now,
       },
     ],
@@ -183,149 +144,11 @@ function createInitialLocalStore(): LocalStore {
         sort_order: 4,
       },
     ],
-    services: [
-      {
-        id: 1,
-        category_id: 1,
-        name: 'Avaliação Presencial Completa',
-        description: 'Análise facial e de fios presencial para definir o melhor protocolo personalizado sem custo.',
-        price_cents: 0,
-        duration_minutes: 30,
-        requires_payment: false,
-        is_evaluation: true,
-        active: true,
-        photos: [...POC_BRAND_IMAGES],
-        staff_ids: ['staff-1', 'staff-2'],
-      },
-      {
-        id: 2,
-        category_id: 4,
-        name: 'Fiber Brow — Nano Fio Coreano',
-        description: 'Efeito natural das sobrancelhas com tecnologia coreana, preenchimento natural dos fios e autoestima em harmonia.',
-        price_cents: 58000,
-        duration_minutes: 90,
-        requires_payment: true,
-        is_evaluation: false,
-        active: true,
-        photos: ['/poc/fiber-brow.jpg', '/poc/wb-studio-card.png', '/poc/skincare-wb.jpg', '/poc/restauracao-fios.jpg'],
-        staff_ids: ['staff-1', 'staff-2'],
-      },
-      {
-        id: 3,
-        category_id: 2,
-        name: 'Cuidado Avançado com a Pele WB',
-        description: 'Renovação da pele, hidratação profunda e proteção avançada com protocolos personalizados.',
-        price_cents: 28000,
-        duration_minutes: 60,
-        requires_payment: true,
-        is_evaluation: false,
-        active: true,
-        photos: ['/poc/skincare-wb.jpg', '/poc/wb-studio-card.png', '/poc/fiber-brow.jpg', '/poc/restauracao-fios.jpg'],
-        staff_ids: ['staff-1'],
-      },
-      {
-        id: 4,
-        category_id: 4,
-        name: 'Restauração dos Fios — Brows Day 5D',
-        description: 'Tecnologia avançada para estimular o crescimento e recuperar sobrancelhas, cabelos e barba.',
-        price_cents: 42000,
-        duration_minutes: 60,
-        requires_payment: true,
-        is_evaluation: false,
-        active: true,
-        photos: ['/poc/restauracao-fios.jpg', '/poc/wb-studio-card.png', '/poc/fiber-brow.jpg', '/poc/skincare-wb.jpg'],
-        staff_ids: ['staff-2'],
-      },
-      {
-        id: 5,
-        category_id: 3,
-        name: 'Drenagem Linfática',
-        description: 'Massagem terapêutica para redução de retenção de líquidos e bem-estar.',
-        price_cents: 15000,
-        duration_minutes: 60,
-        requires_payment: true,
-        is_evaluation: false,
-        active: true,
-        photos: ['/poc/skincare-wb.jpg', '/poc/wb-studio-card.png', '/poc/restauracao-fios.jpg', '/poc/fiber-brow.jpg'],
-        staff_ids: ['staff-1'],
-      },
-    ],
-    appointments: [
-      {
-        id: 1,
-        client_id: 'client-1',
-        service_id: 1,
-        staff_id: 'staff-1',
-        date: tomorrow,
-        start_time: '10:00',
-        end_time: '10:30',
-        type: 'evaluation',
-        execution_mode: 'scheduled',
-        status: 'pending_confirmation',
-        payment_status: 'not_required',
-        payment_method: null,
-        amount_cents: 0,
-        confirmed_via_whatsapp: false,
-        confirmed_at: null,
-        reminder_2h_sent: false,
-        parent_appointment_id: null,
-        evaluation_outcome: null,
-        notes: 'Avaliação inicial para protocolo facial',
-        created_at: now,
-      },
-      {
-        id: 2,
-        client_id: 'client-2',
-        service_id: 2,
-        staff_id: 'staff-2',
-        date: tomorrow,
-        start_time: '14:00',
-        end_time: '15:00',
-        type: 'paid',
-        execution_mode: 'scheduled',
-        status: 'confirmed',
-        payment_status: 'paid',
-        payment_method: 'pix',
-        amount_cents: 18000,
-        confirmed_via_whatsapp: true,
-        confirmed_at: now,
-        reminder_2h_sent: false,
-        parent_appointment_id: null,
-        evaluation_outcome: null,
-        notes: 'Pagamento antecipado via Pix confirmado',
-        created_at: now,
-      },
-    ],
+    services: [],
+    appointments: [],
     photos: [],
     abandoned_sessions: [],
-    whatsapp_messages: [
-      {
-        id: 1,
-        recipient_role: 'client',
-        recipient_phone: '+55 11 98888-1111',
-        recipient_name: 'Ana Oliveira',
-        user_id: 'client-1',
-        appointment_id: 1,
-        direction: 'outbound',
-        kind: 'booking_client',
-        body: `Olá Ana! ✨ Sua Avaliação Presencial Completa foi pré-agendada para ${tomorrow} das 10:00 às 10:30 com Dra. Camila Silva.\n📍 Google Maps: https://www.google.com/maps/search/?api=1&query=Av.+Paulista,+1578+-+Bela+Vista,+Sao+Paulo+-+SP\n\nResponda CONFIRMAR para confirmar seu comparecimento.`,
-        created_at: now,
-      },
-      {
-        id: 2,
-        recipient_role: 'provider',
-        recipient_phone: '+55 11 99999-0001',
-        recipient_name: 'Mariana Costa (Prestador)',
-        user_id: null,
-        appointment_id: 1,
-        direction: 'outbound',
-        kind: 'booking_provider',
-        body: `📋 Nova Agenda (Avaliação Presencial)\nCliente: Ana Oliveira (+55 11 98888-1111)\nServiço: Avaliação Presencial Completa\nResponsável: Dra. Camila Silva\nHorário: ${tomorrow} • 10:00 às 10:30`,
-        delivery_status: 'queued',
-        sent_as_audio: false,
-        created_at: now,
-      },
-    ],
+    whatsapp_messages: [],
     whatsapp_agent: {
       id: 1,
       status: 'disconnected',
@@ -575,7 +398,10 @@ export const backend = {
     return user;
   },
 
-  async updateUserProfile(userId: string, updates: { name?: string; phone?: string }): Promise<User> {
+  async updateUserProfile(
+    userId: string,
+    updates: { name?: string; phone?: string; avatar_url?: string }
+  ): Promise<User> {
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('profiles')
@@ -592,8 +418,31 @@ export const backend = {
     if (!user) throw new Error('Usuário não encontrado.');
     if (updates.name !== undefined) user.name = updates.name;
     if (updates.phone !== undefined) user.phone = updates.phone;
+    if (updates.avatar_url !== undefined) user.avatar_url = updates.avatar_url;
     saveLocalStore(store);
     return user;
+  },
+
+  async uploadAvatarPhoto(userId: string, file: File): Promise<User> {
+    let avatarUrl: string;
+    if (isSupabaseConfigured && supabase) {
+      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+      const filePath = `avatars/${userId}-${Date.now()}.${ext}`;
+      const { error } = await supabase.storage
+        .from('procedure-photos')
+        .upload(filePath, file, { upsert: true });
+      if (error) throw new Error(error.message);
+      const { data } = supabase.storage.from('procedure-photos').getPublicUrl(filePath);
+      avatarUrl = data.publicUrl;
+    } else {
+      avatarUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+        reader.readAsDataURL(file);
+      });
+    }
+    return this.updateUserProfile(userId, { avatar_url: avatarUrl });
   },
 
   async signOut(): Promise<void> {
@@ -680,12 +529,12 @@ export const backend = {
       const { data, error } = await supabase
         .from('profiles')
         .select('id, email, name, specialty, avatar_url, phone')
-        .eq('role', 'staff')
+        .in('role', ['staff', 'admin'])
         .order('name', { ascending: true });
       if (error) throw new Error(error.message);
       return (data || []) as StaffMember[];
     }
-    return getLocalStore().profiles.filter((p) => p.role === 'staff');
+    return getLocalStore().profiles.filter((p) => p.role === 'staff' || p.role === 'admin');
   },
 
   async createStaff(payload: {
@@ -734,46 +583,55 @@ export const backend = {
 
   async getServices(): Promise<Service[]> {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
-        .from('services')
-        .select(
-          `*,
-           categories(name, color),
-           service_staff(profiles(id, email, name, specialty, avatar_url, phone))`
-        )
-        .eq('active', true)
-        .order('id', { ascending: true });
+      const [{ data, error }, fallbackStaff] = await Promise.all([
+        supabase
+          .from('services')
+          .select(
+            `*,
+             categories(name, color),
+             service_staff(profiles(id, email, name, specialty, avatar_url, phone))`
+          )
+          .eq('active', true)
+          .order('id', { ascending: true }),
+        this.getStaff().catch(() => [] as StaffMember[]),
+      ]);
       if (error) throw new Error(error.message);
 
-      return (data || []).map((row: any) => ({
-        id: row.id,
-        category_id: row.category_id,
-        category_name: row.categories?.name || 'Geral',
-        category_color: row.categories?.color || '#C59B5F',
-        name: row.name,
-        description: row.description,
-        price_cents: row.price_cents,
-        duration_minutes: row.duration_minutes,
-        requires_payment: Boolean(row.requires_payment),
-        is_evaluation: Boolean(row.is_evaluation),
-        active: Boolean(row.active),
-        photos: Array.isArray(row.photos) && row.photos.length > 0 ? row.photos : [...POC_BRAND_IMAGES],
-        staff: (row.service_staff || []).map((ss: any) => ss.profiles).filter(Boolean),
-      }));
+      return (data || []).map((row: any) => {
+        const linkedStaff = (row.service_staff || []).map((ss: any) => ss.profiles).filter(Boolean);
+        return {
+          id: row.id,
+          category_id: row.category_id,
+          category_name: row.categories?.name || 'Geral',
+          category_color: row.categories?.color || '#C59B5F',
+          name: row.name,
+          description: row.description,
+          price_cents: row.price_cents,
+          duration_minutes: row.duration_minutes,
+          requires_payment: Boolean(row.requires_payment),
+          is_evaluation: Boolean(row.is_evaluation),
+          active: Boolean(row.active),
+          photos: Array.isArray(row.photos) ? row.photos.filter(Boolean) : [],
+          staff: linkedStaff.length > 0 ? linkedStaff : fallbackStaff,
+        };
+      });
     }
 
     const store = getLocalStore();
+    const fallbackStaff = store.profiles.filter((p) => p.role === 'staff' || p.role === 'admin');
     return store.services
       .filter((s) => s.active)
       .map((s) => {
         const cat = store.categories.find((c) => c.id === s.category_id);
-        const staff = store.profiles.filter((p) => p.role === 'staff' && s.staff_ids.includes(p.id));
+        const linkedStaff = store.profiles.filter(
+          (p) => (p.role === 'staff' || p.role === 'admin') && s.staff_ids.includes(p.id)
+        );
         return {
           ...s,
-          photos: Array.isArray(s.photos) && s.photos.length > 0 ? s.photos : [...POC_BRAND_IMAGES],
+          photos: Array.isArray(s.photos) ? s.photos.filter(Boolean) : [],
           category_name: cat?.name || 'Geral',
           category_color: cat?.color || '#C59B5F',
-          staff,
+          staff: linkedStaff.length > 0 ? linkedStaff : fallbackStaff,
         };
       });
   },
@@ -813,9 +671,6 @@ export const backend = {
     }
   ): Promise<void> {
     const cleanPhotos = (payload.photos || []).map((p) => p.trim()).filter(Boolean);
-    if (cleanPhotos.length < 4) {
-      throw new Error(`Cada serviço deve ter no mínimo 4 fotos cadastradas (atual: ${cleanPhotos.length}/4).`);
-    }
 
     if (isSupabaseConfigured && supabase) {
       let serviceId = id;

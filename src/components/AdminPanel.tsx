@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Clock,
   ImagePlus,
   Loader2,
   LogOut,
@@ -23,14 +24,13 @@ import {
   Sparkles,
   Trash2,
   Volume2,
-  Wand2,
+  X,
 } from 'lucide-react';
 import { backend } from '../lib/backend';
 import {
   applyThemePalette,
   DEFAULT_THEME_PALETTE,
   extractPaletteFromImage,
-  POC_BRAND_IMAGES,
   THEME_PRESETS,
   type ThemePalette,
 } from '../lib/theme';
@@ -70,8 +70,9 @@ interface AdminPanelProps {
   categories: Category[];
   services: Service[];
   staff: StaffMember[];
-  initialSubTab?: 'palette' | 'ai' | 'services' | 'categories' | 'staff' | 'clinic' | 'abandoned';
+  initialSubTab?: 'ai' | 'categories' | 'staff' | 'clinic' | 'palette' | 'abandoned';
   onRefreshAll: () => Promise<void>;
+  onUserUpdated: (user: User) => void;
   onLogout: () => void;
 }
 
@@ -102,6 +103,115 @@ export function WhatsAppSymbolSvg({ className = 'h-7 w-7' }: { className?: strin
   );
 }
 
+export function ProfileAvatarPicker({
+  user,
+  onUpdated,
+}: {
+  user: User;
+  onUpdated: (user: User) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [err, setErr] = useState('');
+
+  const hasCustomAvatar = Boolean(user.avatar_url && !user.avatar_url.includes('api.dicebear.com'));
+  const initials = getUserInitials(user.name);
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    setErr('');
+    try {
+      const updated = await backend.uploadAvatarPhoto(user.id, file);
+      onUpdated(updated);
+      setOpen(false);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Erro ao salvar foto de perfil.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="relative group rounded-full focus:outline-none"
+        title="Alterar foto de perfil"
+      >
+        {hasCustomAvatar ? (
+          <img
+            src={user.avatar_url || ''}
+            alt={user.name}
+            className="h-20 w-20 rounded-full object-cover border-4 border-white shadow-md"
+          />
+        ) : (
+          <div
+            className="h-20 w-20 rounded-full flex items-center justify-center text-2xl font-extrabold text-white border-4 border-white shadow-md"
+            style={{ backgroundColor: 'var(--brand-primary)' }}
+          >
+            {initials}
+          </div>
+        )}
+        <span className="absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm group-hover:scale-105 transition">
+          <Camera className="h-3.5 w-3.5" />
+        </span>
+      </button>
+
+      {open && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-[340px] rounded-[24px] bg-white p-5 text-slate-900 shadow-2xl space-y-3.5">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h3 className="text-sm font-extrabold">Foto de Perfil</h3>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {err && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+                {err}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <label className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 py-3 text-xs font-bold text-slate-800 cursor-pointer hover:bg-slate-100">
+                <ImagePlus className="h-4 w-4" />
+                {uploading ? 'Enviando...' : 'Escolher da galeria'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploading}
+                  className="hidden"
+                  onChange={(e) => handleFile(e.target.files?.[0])}
+                />
+              </label>
+
+              <label className="brand-btn flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-xs font-extrabold cursor-pointer">
+                <Camera className="h-4 w-4" />
+                {uploading ? 'Enviando...' : 'Tirar foto agora'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="user"
+                  disabled={uploading}
+                  className="hidden"
+                  onChange={(e) => handleFile(e.target.files?.[0])}
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function AdminPanel({
   user,
   clinic,
@@ -110,16 +220,18 @@ export function AdminPanel({
   staff,
   initialSubTab = 'ai',
   onRefreshAll,
+  onUserUpdated,
   onLogout,
 }: AdminPanelProps) {
   const [studioOpen, setStudioOpen] = useState(false);
-  const [tab, setTab] = useState<'ai' | 'services' | 'categories' | 'staff' | 'clinic' | 'palette' | 'abandoned'>(
+  const [tab, setTab] = useState<'ai' | 'categories' | 'staff' | 'clinic' | 'palette' | 'abandoned'>(
     initialSubTab
   );
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Preferências rápidas
+  // Paletas & Preferências rápidas
+  const [showAllPalettes, setShowAllPalettes] = useState(false);
   const [requireUpfront, setRequireUpfront] = useState<boolean>(() => {
     try {
       return localStorage.getItem('wb_require_upfront_payment') !== 'false';
@@ -128,6 +240,22 @@ export function AdminPanel({
     }
   });
   const [showWppPopover, setShowWppPopover] = useState(false);
+  const [savingBusinessWpp, setSavingBusinessWpp] = useState(false);
+
+  // Serviços direto no Perfil do Admin
+  const [serviceFormOpen, setServiceFormOpen] = useState(false);
+  const [editingServiceId, setEditingServiceId] = useState<number | null>(null);
+  const [svcName, setSvcName] = useState('');
+  const [svcDesc, setSvcDesc] = useState('');
+  const [svcCategoryId, setSvcCategoryId] = useState<number>(categories[0]?.id ?? 1);
+  const [svcPriceReais, setSvcPriceReais] = useState('280');
+  const [svcDuration, setSvcDuration] = useState('60');
+  const [svcIsEval, setSvcIsEval] = useState(false);
+  const [svcStaffIds, setSvcStaffIds] = useState<string[]>(() =>
+    staff.length > 0 ? staff.map((s) => s.id) : [user.id]
+  );
+  const [svcPhotos, setSvcPhotos] = useState<string[]>([]);
+  const [uploadingSvcPhoto, setUploadingSvcPhoto] = useState(false);
 
   // Estado WPPConnect QR Code & Voz GestVez (sempre monitorado no Perfil)
   const [wppStatus, setWppStatus] = useState<WhatsAppAgentStatus | null>(null);
@@ -146,21 +274,9 @@ export function AdminPanel({
   const [kbKeywords, setKbKeywords] = useState('');
   const [kbContent, setKbContent] = useState('');
 
-  // Paleta de cores do negócio
+  // Paleta customizada
   const [palette, setPalette] = useState<ThemePalette>(clinic.theme_palette || DEFAULT_THEME_PALETTE);
   const [extracting, setExtracting] = useState(false);
-
-  // Serviços (mínimo 4 fotos obrigatórias)
-  const [editingServiceId, setEditingServiceId] = useState<number | null>(null);
-  const [svcName, setSvcName] = useState('');
-  const [svcDesc, setSvcDesc] = useState('');
-  const [svcCategoryId, setSvcCategoryId] = useState<number>(categories[0]?.id ?? 1);
-  const [svcPriceReais, setSvcPriceReais] = useState('280');
-  const [svcDuration, setSvcDuration] = useState('60');
-  const [svcIsEval, setSvcIsEval] = useState(false);
-  const [svcStaffIds, setSvcStaffIds] = useState<string[]>(staff.map((s) => s.id));
-  const [svcPhotos, setSvcPhotos] = useState<string[]>([]);
-  const [uploadingSvcPhoto, setUploadingSvcPhoto] = useState(false);
 
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');
@@ -256,6 +372,22 @@ export function AdminPanel({
     }
   };
 
+  const handleSaveBusinessWhatsapp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clWhatsapp.trim()) return;
+    setSavingBusinessWpp(true);
+    setErrorMsg('');
+    try {
+      await backend.updateClinic({ provider_whatsapp: clWhatsapp.trim() });
+      notify('WhatsApp da empresa salvo com sucesso!');
+      await onRefreshAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar WhatsApp da empresa.');
+    } finally {
+      setSavingBusinessWpp(false);
+    }
+  };
+
   const handleToggleVoice = async (enabled: boolean) => {
     setErrorMsg('');
     try {
@@ -289,7 +421,7 @@ export function AdminPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ geminiApiKey: geminiKeyInput.trim() }),
       });
-      if (!res.ok) throw new Error('Falha ao salvar chave no container wb-ai-agent.');
+      if (!res.ok) throw new Error('Falha ao salvar chave no container de IA.');
       setGeminiKeyInput('');
       notify('Chave do Google Gemini salva no container de IA!');
       await loadAiData();
@@ -364,25 +496,21 @@ export function AdminPanel({
     applyThemePalette(next);
   };
 
-  const handleExtractFromUrl = async (src: string, label: string) => {
-    setExtracting(true);
-    setErrorMsg('');
-    try {
-      const extracted = await extractPaletteFromImage(src, label);
-      previewPalette(extracted);
-      notify(`Paleta extraída de "${label}"! Clique em Salvar Paleta para aplicar a todos.`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erro ao extrair paleta.');
-    } finally {
-      setExtracting(false);
-    }
-  };
-
   const handleExtractFromFile = async (file: File | undefined) => {
     if (!file) return;
+    setExtracting(true);
+    setErrorMsg('');
     const reader = new FileReader();
-    reader.onload = () => {
-      handleExtractFromUrl(String(reader.result), file.name.replace(/\.[^.]+$/, ''));
+    reader.onload = async () => {
+      try {
+        const extracted = await extractPaletteFromImage(String(reader.result), file.name.replace(/\.[^.]+$/, ''));
+        previewPalette(extracted);
+        notify('Paleta extraída! Clique em Salvar Paleta para aplicar.');
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Erro ao extrair paleta.');
+      } finally {
+        setExtracting(false);
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -407,7 +535,7 @@ export function AdminPanel({
     setSvcPriceReais('280');
     setSvcDuration('60');
     setSvcIsEval(false);
-    setSvcStaffIds(staff.map((s) => s.id));
+    setSvcStaffIds(staff.length > 0 ? staff.map((s) => s.id) : [user.id]);
     setSvcPhotos([]);
   };
 
@@ -419,8 +547,9 @@ export function AdminPanel({
     setSvcPriceReais(String(svc.price_cents / 100));
     setSvcDuration(String(svc.duration_minutes));
     setSvcIsEval(svc.is_evaluation);
-    setSvcStaffIds(svc.staff.map((s) => s.id));
+    setSvcStaffIds(svc.staff.length > 0 ? svc.staff.map((s) => s.id) : [user.id]);
     setSvcPhotos(svc.photos || []);
+    setServiceFormOpen(true);
   };
 
   const handleServicePhotosUpload = async (files: FileList | null) => {
@@ -444,12 +573,9 @@ export function AdminPanel({
   const handleSaveService = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    if (svcPhotos.length < 4) {
-      setErrorMsg(`Cada serviço deve ter no mínimo 4 fotos cadastradas (atual: ${svcPhotos.length}/4).`);
-      return;
-    }
     try {
       const priceCents = svcIsEval ? 0 : Math.round((Number(svcPriceReais.replace(',', '.')) || 0) * 100);
+      const assignedStaff = svcStaffIds.length > 0 ? svcStaffIds : [user.id];
       await backend.saveService(editingServiceId, {
         name: svcName,
         description: svcDesc,
@@ -459,10 +585,11 @@ export function AdminPanel({
         is_evaluation: svcIsEval,
         requires_payment: !svcIsEval,
         photos: svcPhotos,
-        staff_ids: svcStaffIds,
+        staff_ids: assignedStaff,
       });
       notify(editingServiceId ? 'Serviço atualizado com sucesso!' : 'Serviço cadastrado com sucesso!');
       resetServiceForm();
+      setServiceFormOpen(false);
       await onRefreshAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar serviço.');
@@ -544,29 +671,18 @@ export function AdminPanel({
     loadAbandoned();
   };
 
-  const topThreePresets = THEME_PRESETS.slice(0, 3);
+  const displayedPalettes = showAllPalettes ? THEME_PRESETS : THEME_PRESETS.slice(0, 3);
   const voiceEnabled = wppStatus?.voice_enabled ?? true;
-  const initials = getUserInitials(user.name);
   const isWppConnected = wppStatus?.status === 'connected';
-
-  const pocCards = [
-    { src: '/poc/fiber-brow.jpg', label: 'WB Fiber Brow' },
-    { src: '/poc/skincare-wb.jpg', label: 'WB Studio Beleza' },
-    { src: '/poc/restauracao-fios.jpg', label: 'WB Restauração' },
-  ];
+  const staffOptions: Array<{ id: string; name: string }> =
+    staff.length > 0 ? staff : [{ id: user.id, name: user.name }];
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho centralizado do Perfil (título CONTA / Perfil já está na barra superior) */}
+      {/* Cabeçalho centralizado do Perfil com troca de foto */}
       <header className="flex flex-col items-center text-center pt-1 gap-2.5">
-        <div
-          className="h-20 w-20 rounded-full flex items-center justify-center text-2xl font-extrabold text-white border-4 border-white shadow-md"
-          style={{ backgroundColor: 'var(--brand-primary)' }}
-        >
-          {initials}
-        </div>
-
-        <p className="text-xs opacity-65">Identidade visual e preferências do studio.</p>
+        <ProfileAvatarPicker user={user} onUpdated={onUserUpdated} />
+        <p className="text-xs opacity-65">Toque na foto para alterar • {user.name}</p>
       </header>
 
       {statusMsg && (
@@ -580,14 +696,14 @@ export function AdminPanel({
         </div>
       )}
 
-      {/* PALETA DA MARCA (3 cartões limpos) */}
+      {/* PALETA DA MARCA (3 principais + Ver mais cores) */}
       <section className="space-y-2.5">
         <p className="text-center text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
           PALETA DA MARCA
         </p>
 
         <div className="space-y-2.5">
-          {topThreePresets.map((preset) => {
+          {displayedPalettes.map((preset) => {
             const active = palette.preset_id === preset.preset_id;
             return (
               <button
@@ -624,15 +740,62 @@ export function AdminPanel({
             );
           })}
         </div>
+
+        {THEME_PRESETS.length > 3 && (
+          <div className="flex justify-center pt-0.5">
+            <button
+              type="button"
+              onClick={() => setShowAllPalettes((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-full border bg-white px-3.5 py-1 text-[11px] font-bold opacity-75 hover:opacity-100"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <Palette className="h-3 w-3" style={{ color: 'var(--brand-accent)' }} />
+              {showAllPalettes ? 'Mostrar menos cores' : `Ver mais cores (+${THEME_PRESETS.length - 3})`}
+            </button>
+          </div>
+        )}
       </section>
 
-      {/* PREFERÊNCIAS (2 switches estilo iOS) */}
+      {/* PREFERÊNCIAS (WhatsApp da empresa + switches) */}
       <section className="space-y-2.5">
         <p className="text-center text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
           PREFERÊNCIAS
         </p>
 
         <div className="space-y-2.5">
+          {/* WhatsApp Oficial da Empresa */}
+          <form
+            onSubmit={handleSaveBusinessWhatsapp}
+            className="rounded-[20px] border p-4 space-y-2"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+              boxShadow: '0 3px 12px rgba(20, 17, 15, 0.035)',
+            }}
+          >
+            <label className="block text-[13px] font-bold">
+              WhatsApp da Empresa (atendimento e confirmações)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="tel"
+                required
+                value={clWhatsapp}
+                onChange={(e) => setClWhatsapp(e.target.value)}
+                placeholder="81996733246"
+                className="flex-1 rounded-xl border bg-white px-3 py-2 text-xs font-semibold"
+                style={{ borderColor: 'var(--border)' }}
+              />
+              <button
+                type="submit"
+                disabled={savingBusinessWpp}
+                className="brand-btn rounded-xl px-4 py-2 text-xs font-bold"
+              >
+                {savingBusinessWpp ? '...' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+
           {/* Switch 1: Pagamento prévio obrigatório */}
           <div
             className="flex items-center justify-between gap-3 rounded-[20px] border px-4 py-3.5"
@@ -804,7 +967,245 @@ export function AdminPanel({
         )}
       </section>
 
-      {/* Acordeão discreto para ferramentas completas do Studio (IA, Serviços, Equipe, Maps) */}
+      {/* SERVIÇOS (Direto no Perfil do Administrador) */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
+            SERVIÇOS ({services.length})
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              if (serviceFormOpen) {
+                setServiceFormOpen(false);
+                resetServiceForm();
+              } else {
+                resetServiceForm();
+                setServiceFormOpen(true);
+              }
+            }}
+            className="brand-btn inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[11px] font-extrabold shadow-sm"
+          >
+            {serviceFormOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+            {serviceFormOpen ? 'Fechar' : 'Novo serviço'}
+          </button>
+        </div>
+
+        {serviceFormOpen && (
+          <form onSubmit={handleSaveService} className="brand-card p-4 space-y-3">
+            <h2 className="text-sm font-extrabold">
+              {editingServiceId ? 'Editar Serviço' : 'Cadastrar Serviço'}
+            </h2>
+
+            <input
+              required
+              value={svcName}
+              onChange={(e) => setSvcName(e.target.value)}
+              placeholder="Título do serviço (Ex: Fiber Brow)"
+              className="w-full rounded-xl border bg-white px-3 py-2 text-xs"
+              style={{ borderColor: 'var(--border)' }}
+            />
+
+            <select
+              value={svcCategoryId}
+              onChange={(e) => setSvcCategoryId(Number(e.target.value))}
+              className="w-full rounded-xl border bg-white px-3 py-2 text-xs"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
+                step="0.01"
+                disabled={svcIsEval}
+                value={svcIsEval ? '0' : svcPriceReais}
+                onChange={(e) => setSvcPriceReais(e.target.value)}
+                placeholder="Preço (R$)"
+                className="w-full rounded-xl border bg-white px-3 py-2 text-xs disabled:bg-slate-100"
+                style={{ borderColor: 'var(--border)' }}
+              />
+              <div className="relative">
+                <Clock className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 opacity-45" />
+                <input
+                  type="number"
+                  required
+                  min={15}
+                  step={5}
+                  value={svcDuration}
+                  onChange={(e) => setSvcDuration(e.target.value)}
+                  placeholder="Duração (min)"
+                  className="w-full rounded-xl border bg-white pl-8 pr-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--border)' }}
+                />
+              </div>
+            </div>
+
+            <label className="brand-soft-box flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={svcIsEval}
+                onChange={(e) => setSvcIsEval(e.target.checked)}
+              />
+              É Avaliação Presencial gratuita
+            </label>
+
+            <textarea
+              required
+              rows={3}
+              value={svcDesc}
+              onChange={(e) => setSvcDesc(e.target.value)}
+              placeholder="Descrição do serviço..."
+              className="w-full rounded-xl border bg-white px-3 py-2 text-xs"
+              style={{ borderColor: 'var(--border)' }}
+            />
+
+            {/* Upload e remoção livre de fotos */}
+            <div className="rounded-2xl border p-3 space-y-2.5" style={{ borderColor: 'var(--border)' }}>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-extrabold">Fotos do serviço ({svcPhotos.length})</span>
+                <label
+                  className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold cursor-pointer border"
+                  style={{ borderColor: 'var(--brand-primary)', color: 'var(--brand-accent)' }}
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  {uploadingSvcPhoto ? 'Enviando...' : 'Adicionar fotos'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploadingSvcPhoto}
+                    className="hidden"
+                    onChange={(e) => handleServicePhotosUpload(e.target.files)}
+                  />
+                </label>
+              </div>
+
+              {svcPhotos.length > 0 ? (
+                <div className="grid grid-cols-4 gap-2">
+                  {svcPhotos.map((url, idx) => (
+                    <div key={`${url}-${idx}`} className="relative aspect-square rounded-xl overflow-hidden border">
+                      <img src={url} alt={`Serviço ${idx + 1}`} className="h-full w-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setSvcPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                        className="absolute top-1 right-1 rounded-full bg-black/75 p-1 text-white"
+                        title="Remover foto"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] opacity-60 text-center py-1">
+                  Nenhuma foto adicionada ainda (opcional).
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold opacity-75 mb-1.5">Profissionais</label>
+              <div className="space-y-1.5">
+                {staffOptions.map((st) => {
+                  const checked = svcStaffIds.includes(st.id);
+                  return (
+                    <label
+                      key={st.id}
+                      className="flex items-center gap-2 rounded-xl border bg-white px-2.5 py-1.5 text-xs cursor-pointer"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) setSvcStaffIds([...svcStaffIds, st.id]);
+                          else setSvcStaffIds(svcStaffIds.filter((id) => id !== st.id));
+                        }}
+                      />
+                      <span className="font-semibold">{st.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="brand-btn w-full inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-extrabold"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {editingServiceId ? 'Salvar Alterações' : 'Cadastrar Serviço'}
+            </button>
+          </form>
+        )}
+
+        {services.length === 0 ? (
+          <div className="brand-card p-5 text-center text-xs opacity-65">
+            Nenhum serviço cadastrado ainda. Toque em <strong>+ Novo serviço</strong> para começar.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {services.map((svc) => (
+              <div key={svc.id} className="brand-card p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  {svc.photos[0] && (
+                    <img
+                      src={svc.photos[0]}
+                      alt={svc.name}
+                      className="h-12 w-12 rounded-xl object-cover shrink-0 border"
+                      style={{ borderColor: 'var(--border)' }}
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
+                        style={{ backgroundColor: svc.category_color }}
+                      >
+                        {svc.category_name}
+                      </span>
+                      <span className="text-xs font-extrabold">
+                        {svc.is_evaluation ? 'Gratuito' : formatMoney(svc.price_cents)}
+                      </span>
+                      <span className="text-[11px] opacity-65">• {svc.duration_minutes} min</span>
+                    </div>
+                    <h3 className="mt-1 text-xs font-bold truncate">{svc.name}</h3>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => startEditService(svc)}
+                    className="rounded-xl border p-2 hover:bg-slate-50"
+                    style={{ borderColor: 'var(--border)' }}
+                    title="Editar serviço"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteService(svc.id)}
+                    className="rounded-xl border p-2 text-rose-600 hover:bg-rose-50"
+                    style={{ borderColor: 'var(--border)' }}
+                    title="Excluir serviço"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Acordeão discreto para configurações extras do Studio (sem scrollbar horizontal) */}
       <section className="space-y-3 pt-1">
         <button
           type="button"
@@ -814,21 +1215,20 @@ export function AdminPanel({
         >
           <span className="inline-flex items-center gap-2">
             <Settings2 className="h-4 w-4" style={{ color: 'var(--brand-accent)' }} />
-            Gerenciar Studio (IA, Serviços, Equipe e Maps)
+            Mais configurações do Studio (IA, Equipe e Maps)
           </span>
           {studioOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
         </button>
 
         {studioOpen && (
           <div className="space-y-4">
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
+            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
               {[
                 { id: 'ai', label: 'IA & Base' },
-                { id: 'services', label: 'Serviços (4+ fotos)' },
                 { id: 'categories', label: 'Categorias' },
                 { id: 'staff', label: 'Responsáveis' },
                 { id: 'clinic', label: 'Clínica & Maps' },
-                { id: 'palette', label: 'Extrair Cores' },
+                { id: 'palette', label: 'Cores Custom' },
                 { id: 'abandoned', label: 'IA (3 dias)' },
               ].map((item) => (
                 <button
@@ -853,9 +1253,7 @@ export function AdminPanel({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <BrainCircuit className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
-                      <h2 className="text-xs font-extrabold uppercase tracking-wider">
-                        Agente de IA (`wb-ai-agent`)
-                      </h2>
+                      <h2 className="text-xs font-extrabold uppercase tracking-wider">Agente de IA</h2>
                     </div>
                     <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
                       {aiHealth?.ok ? 'Online' : 'Conectando...'}
@@ -905,7 +1303,7 @@ export function AdminPanel({
                     <input
                       value={aiTestQuestion}
                       onChange={(e) => setAiTestQuestion(e.target.value)}
-                      placeholder="Ex: Como funciona o Fiber Brow?"
+                      placeholder="Ex: Como funciona o agendamento?"
                       className="flex-1 rounded-xl border px-3 py-2 text-xs"
                       style={{ borderColor: 'var(--border)' }}
                     />
@@ -990,7 +1388,7 @@ export function AdminPanel({
                 </form>
 
                 <div className="space-y-2.5">
-                  <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
                     {['Todas', ...Array.from(new Set(kbEntries.map((e) => e.category)))].map((cat) => (
                       <button
                         key={cat}
@@ -1045,36 +1443,16 @@ export function AdminPanel({
                     <h2 className="text-xs font-extrabold uppercase tracking-wider">Extrair Cores de Imagem</h2>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
-                    {pocCards.map((item) => (
-                      <button
-                        key={item.src}
-                        type="button"
-                        disabled={extracting}
-                        onClick={() => handleExtractFromUrl(item.src, item.label)}
-                        className="group rounded-2xl border overflow-hidden text-left transition hover:scale-[1.02]"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        <img src={item.src} alt={item.label} className="h-24 w-full object-cover" />
-                        <div className="p-1.5 bg-white">
-                          <p className="text-[10px] font-bold truncate">{item.label}</p>
-                          <p className="text-[9px] opacity-65 flex items-center gap-0.5">
-                            <Wand2 className="h-2.5 w-2.5" /> Extrair cores
-                          </p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-
                   <label
-                    className="flex items-center justify-center gap-2 rounded-2xl border border-dashed py-2.5 text-xs font-bold cursor-pointer hover:opacity-80"
+                    className="flex items-center justify-center gap-2 rounded-2xl border border-dashed py-3 text-xs font-bold cursor-pointer hover:opacity-80"
                     style={{ borderColor: 'var(--brand-primary)', color: 'var(--brand-accent)' }}
                   >
                     <ImagePlus className="h-4 w-4" />
-                    Enviar imagem do seu negócio
+                    {extracting ? 'Extraindo cores...' : 'Enviar imagem do seu negócio'}
                     <input
                       type="file"
                       accept="image/*"
+                      disabled={extracting}
                       className="hidden"
                       onChange={(e) => handleExtractFromFile(e.target.files?.[0])}
                     />
@@ -1140,228 +1518,6 @@ export function AdminPanel({
                       Salvar Paleta
                     </button>
                   </div>
-                </div>
-              </div>
-            )}
-
-            {tab === 'services' && (
-              <div className="space-y-4">
-                <form onSubmit={handleSaveService} className="brand-card p-4 space-y-3">
-                  <h2 className="text-sm font-extrabold">
-                    {editingServiceId ? 'Editar Serviço' : 'Novo Serviço (Mínimo 4 fotos)'}
-                  </h2>
-
-                  <input
-                    required
-                    value={svcName}
-                    onChange={(e) => setSvcName(e.target.value)}
-                    placeholder="Nome do serviço"
-                    className="w-full rounded-xl border px-3 py-2 text-xs"
-                    style={{ borderColor: 'var(--border)' }}
-                  />
-
-                  <select
-                    value={svcCategoryId}
-                    onChange={(e) => setSvcCategoryId(Number(e.target.value))}
-                    className="w-full rounded-xl border px-3 py-2 text-xs"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="number"
-                      step="0.01"
-                      disabled={svcIsEval}
-                      value={svcIsEval ? '0' : svcPriceReais}
-                      onChange={(e) => setSvcPriceReais(e.target.value)}
-                      placeholder="Preço (R$)"
-                      className="w-full rounded-xl border px-3 py-2 text-xs disabled:bg-slate-100"
-                      style={{ borderColor: 'var(--border)' }}
-                    />
-                    <input
-                      type="number"
-                      min={15}
-                      step={15}
-                      value={svcDuration}
-                      onChange={(e) => setSvcDuration(e.target.value)}
-                      placeholder="Duração (min)"
-                      className="w-full rounded-xl border px-3 py-2 text-xs"
-                      style={{ borderColor: 'var(--border)' }}
-                    />
-                  </div>
-
-                  <label className="brand-soft-box flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={svcIsEval}
-                      onChange={(e) => setSvcIsEval(e.target.checked)}
-                    />
-                    É Avaliação Presencial (sem pagamento prévio)
-                  </label>
-
-                  <textarea
-                    rows={2}
-                    value={svcDesc}
-                    onChange={(e) => setSvcDesc(e.target.value)}
-                    placeholder="Descrição do atendimento..."
-                    className="w-full rounded-xl border px-3 py-2 text-xs"
-                    style={{ borderColor: 'var(--border)' }}
-                  />
-
-                  <div className="rounded-2xl border p-3 space-y-2.5" style={{ borderColor: 'var(--border)' }}>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-extrabold">Fotos do Serviço (mínimo 4)</span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                          svcPhotos.length >= 4 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {svcPhotos.length}/4 fotos
-                      </span>
-                    </div>
-
-                    {svcPhotos.length > 0 && (
-                      <div className="grid grid-cols-4 gap-2">
-                        {svcPhotos.map((url, idx) => (
-                          <div key={`${url}-${idx}`} className="relative aspect-square rounded-xl overflow-hidden border">
-                            <img src={url} alt={`Serviço ${idx + 1}`} className="h-full w-full object-cover" />
-                            <button
-                              type="button"
-                              onClick={() => setSvcPhotos((prev) => prev.filter((_, i) => i !== idx))}
-                              className="absolute top-1 right-1 rounded-full bg-black/75 p-1 text-white"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <label
-                        className="flex items-center justify-center gap-1.5 rounded-xl border border-dashed py-2 text-[11px] font-bold cursor-pointer"
-                        style={{ borderColor: 'var(--brand-primary)' }}
-                      >
-                        <Camera className="h-3.5 w-3.5" />
-                        {uploadingSvcPhoto ? 'Enviando...' : 'Adicionar fotos'}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          disabled={uploadingSvcPhoto}
-                          className="hidden"
-                          onChange={(e) => handleServicePhotosUpload(e.target.files)}
-                        />
-                      </label>
-
-                      <button
-                        type="button"
-                        onClick={() => setSvcPhotos([...POC_BRAND_IMAGES])}
-                        className="rounded-xl border py-2 text-[11px] font-bold"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        Usar 4 fotos WB (POC)
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold opacity-75 mb-1.5">Responsáveis pelo atendimento</label>
-                    <div className="space-y-1.5">
-                      {staff.map((st) => {
-                        const checked = svcStaffIds.includes(st.id);
-                        return (
-                          <label
-                            key={st.id}
-                            className="flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs cursor-pointer"
-                            style={{ borderColor: 'var(--border)' }}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) => {
-                                if (e.target.checked) setSvcStaffIds([...svcStaffIds, st.id]);
-                                else setSvcStaffIds(svcStaffIds.filter((id) => id !== st.id));
-                              }}
-                            />
-                            <span className="font-semibold">{st.name}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2 pt-1">
-                    {editingServiceId && (
-                      <button
-                        type="button"
-                        onClick={resetServiceForm}
-                        className="w-1/3 rounded-xl border py-2.5 text-xs font-bold"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        Cancelar
-                      </button>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={svcPhotos.length < 4}
-                      className="brand-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-extrabold"
-                    >
-                      <Save className="h-3.5 w-3.5" />
-                      {svcPhotos.length < 4
-                        ? `Adicione ${4 - svcPhotos.length} foto(s) para salvar`
-                        : editingServiceId
-                          ? 'Salvar Alterações'
-                          : 'Cadastrar Serviço'}
-                    </button>
-                  </div>
-                </form>
-
-                <div className="space-y-2.5">
-                  {services.map((svc) => (
-                    <div key={svc.id} className="brand-card p-3.5 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span
-                            className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
-                            style={{ backgroundColor: svc.category_color }}
-                          >
-                            {svc.category_name}
-                          </span>
-                          <span className="text-xs font-extrabold">
-                            {svc.is_evaluation ? 'Gratuito' : formatMoney(svc.price_cents)}
-                          </span>
-                          <span className="text-[11px] opacity-65">• {svc.photos.length} fotos</span>
-                        </div>
-                        <h3 className="mt-1 text-xs font-bold truncate">{svc.name}</h3>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => startEditService(svc)}
-                          className="rounded-xl border p-2 hover:bg-slate-50"
-                          style={{ borderColor: 'var(--border)' }}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteService(svc.id)}
-                          className="rounded-xl border p-2 text-rose-600 hover:bg-rose-50"
-                          style={{ borderColor: 'var(--border)' }}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
                 </div>
               </div>
             )}

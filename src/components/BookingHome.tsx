@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   CreditCard,
   ExternalLink,
+  Info,
   MapPin,
   QrCode,
   UserCheck,
@@ -23,6 +21,7 @@ import {
   type TimeSlot,
   type User,
 } from '../types';
+import { WhatsAppSymbolSvg } from './AdminPanel';
 import { InstallBanner } from './InstallPrompt';
 
 interface BookingHomeProps {
@@ -31,6 +30,7 @@ interface BookingHomeProps {
   categories: Category[];
   services: Service[];
   onBookingCreated: (appointment: Appointment) => void;
+  onUserUpdated: (user: User) => void;
   onOpenInstallModal: () => void;
 }
 
@@ -50,12 +50,40 @@ function readUpfrontPref(): boolean {
   }
 }
 
+export function normalizeBrWhatsApp(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('55') && digits.length >= 12) return digits;
+  if (digits.length === 10 || digits.length === 11) return `55${digits}`;
+  return digits;
+}
+
+export function buildBookingConfirmationMessage(appt: Appointment, clinicName: string): string {
+  const modalidade =
+    appt.type === 'evaluation'
+      ? 'Avaliação Presencial Gratuita'
+      : `${appt.payment_status === 'paid' ? 'Pago' : 'A pagar'} (${formatMoney(appt.amount_cents)})`;
+
+  return [
+    `CONFIRMAR AGENDAMENTO #${appt.id}`,
+    `Olá! Acabei de agendar no ${clinicName}:`,
+    `• Serviço: ${appt.service_name}`,
+    `• Data: ${formatDateBR(appt.date)}`,
+    `• Horário: ${appt.start_time} às ${appt.end_time}`,
+    `• Profissional: ${appt.staff_name}`,
+    `• Cliente: ${appt.client_name}`,
+    `• Modalidade: ${modalidade}`,
+    `Por favor, confirme minha agenda!`,
+  ].join('\n');
+}
+
 export function BookingHome({
   user,
   clinic,
   categories,
   services,
   onBookingCreated,
+  onUserUpdated,
   onOpenInstallModal,
 }: BookingHomeProps) {
   const [mode, setMode] = useState<'paid' | 'evaluation'>('paid');
@@ -67,10 +95,16 @@ export function BookingHome({
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
   const [notes, setNotes] = useState('');
+  const [bookingPhone, setBookingPhone] = useState(user.phone || '');
   const [requireUpfront, setRequireUpfront] = useState<boolean>(() => readUpfrontPref());
 
-  // Índice da foto principal visível por serviço + modais
+  // Índice da foto principal + contador visível por 2s + arraste por toque/mouse
   const [activePhotoByService, setActivePhotoByService] = useState<Record<number, number>>({});
+  const [counterVisibleByService, setCounterVisibleByService] = useState<Record<number, boolean>>({});
+  const counterTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  const swipeStartRef = useRef<{ serviceId: number; x: number; y: number } | null>(null);
+  const suppressClickRef = useRef(false);
+
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [detailsModalService, setDetailsModalService] = useState<Service | null>(null);
   const [bookingModalService, setBookingModalService] = useState<Service | null>(null);
@@ -84,13 +118,27 @@ export function BookingHome({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [successAppt, setSuccessAppt] = useState<Appointment | null>(null);
+  const [confirmWhatsappModal, setConfirmWhatsappModal] = useState<Appointment | null>(null);
+
+  useEffect(() => {
+    setBookingPhone(user.phone || '');
+  }, [user.phone]);
 
   useEffect(() => {
     const syncPref = () => setRequireUpfront(readUpfrontPref());
     window.addEventListener('wb-preferences-changed', syncPref);
     return () => window.removeEventListener('wb-preferences-changed', syncPref);
   }, []);
+
+  const flashCounter = (serviceId: number) => {
+    setCounterVisibleByService((prev) => ({ ...prev, [serviceId]: true }));
+    if (counterTimersRef.current[serviceId]) {
+      clearTimeout(counterTimersRef.current[serviceId]);
+    }
+    counterTimersRef.current[serviceId] = setTimeout(() => {
+      setCounterVisibleByService((prev) => ({ ...prev, [serviceId]: false }));
+    }, 2000);
+  };
 
   const visibleServices = useMemo(() => {
     return services.filter((s) => {
@@ -100,7 +148,47 @@ export function BookingHome({
     });
   }, [services, mode, selectedCategoryId]);
 
-  const activeBookingService = bookingModalService || visibleServices.find((s) => s.id === selectedServiceId) || null;
+  // Exibir contador inicial por 2s e alternar fotos automaticamente a cada 4 segundos
+  useEffect(() => {
+    visibleServices.forEach((svc) => {
+      if (svc.photos.length > 0) {
+        flashCounter(svc.id);
+      }
+    });
+  }, [visibleServices.map((s) => s.id).join(',')]);
+
+  useEffect(() => {
+    const multiServices = visibleServices.filter((s) => (s.photos?.length || 0) > 1);
+    if (multiServices.length === 0) return;
+
+    const timer = setInterval(() => {
+      setActivePhotoByService((prev) => {
+        const next = { ...prev };
+        for (const svc of multiServices) {
+          if (swipeStartRef.current?.serviceId === svc.id) continue;
+          const cur = next[svc.id] ?? 0;
+          next[svc.id] = (cur + 1) % svc.photos.length;
+        }
+        return next;
+      });
+      for (const svc of multiServices) {
+        if (swipeStartRef.current?.serviceId !== svc.id) {
+          flashCounter(svc.id);
+        }
+      }
+    }, 4000);
+
+    return () => clearInterval(timer);
+  }, [visibleServices]);
+
+  useEffect(() => {
+    return () => {
+      Object.values(counterTimersRef.current).forEach(clearTimeout);
+    };
+  }, []);
+
+  const activeBookingService =
+    bookingModalService || visibleServices.find((s) => s.id === selectedServiceId) || null;
 
   useEffect(() => {
     if (!bookingModalService) return;
@@ -130,7 +218,6 @@ export function BookingHome({
 
   const openBookingFor = (svc: Service) => {
     setError('');
-    setSuccessAppt(null);
     setSelectedServiceId(svc.id);
     setSelectedStaffId(svc.staff[0]?.id ?? null);
     setBookingModalService(svc);
@@ -141,7 +228,18 @@ export function BookingHome({
     setSubmitting(true);
     setError('');
     try {
-      const created = await backend.createAppointment(user, {
+      let activeUser = user;
+      if (user.role === 'client' && !user.phone) {
+        if (!bookingPhone.trim()) {
+          setError('Informe seu número de WhatsApp com DDD para confirmar sua agenda.');
+          setSubmitting(false);
+          return;
+        }
+        activeUser = await backend.updateUserProfile(user.id, { phone: bookingPhone.trim() });
+        onUserUpdated(activeUser);
+      }
+
+      const created = await backend.createAppointment(activeUser, {
         serviceId: activeBookingService.id,
         staffId: selectedStaffId,
         date,
@@ -150,9 +248,10 @@ export function BookingHome({
         paymentMethod: chosenMethod,
         notes,
       });
+
       setShowCheckout(false);
       setBookingModalService(null);
-      setSuccessAppt(created);
+      setConfirmWhatsappModal(created);
       setNotes('');
       onBookingCreated(created);
       const refreshed = await backend.getAvailability(activeBookingService.id, selectedStaffId, date);
@@ -167,8 +266,12 @@ export function BookingHome({
 
   const handleConfirmStep = () => {
     setError('');
+    if (user.role === 'client' && !user.phone && !bookingPhone.trim()) {
+      setError('Informe seu número de WhatsApp com DDD para receber a confirmação.');
+      return;
+    }
     if (!activeBookingService || !selectedStaffId || !selectedSlot) {
-      setError('Escolha o profissional e um horário disponível.');
+      setError('Escolha o profissional, a data e um horário disponível.');
       return;
     }
     if (mode === 'paid' && requireUpfront) {
@@ -177,6 +280,18 @@ export function BookingHome({
       submitBooking(null);
     }
   };
+
+  const changePhoto = (serviceId: number, total: number, deltaOrIndex: number, isAbsolute = false) => {
+    if (total <= 1) return;
+    setActivePhotoByService((prev) => {
+      const cur = prev[serviceId] ?? 0;
+      const next = isAbsolute ? deltaOrIndex : (cur + deltaOrIndex + total) % total;
+      return { ...prev, [serviceId]: next };
+    });
+    flashCounter(serviceId);
+  };
+
+  const clinicWaDigits = normalizeBrWhatsApp(clinic.provider_whatsapp);
 
   return (
     <div className="space-y-5">
@@ -207,7 +322,6 @@ export function BookingHome({
             onClick={() => {
               setMode('paid');
               setSelectedCategoryId('all');
-              setSuccessAppt(null);
             }}
             className="rounded-xl py-2.5 px-2 text-xs transition"
             style={
@@ -228,7 +342,6 @@ export function BookingHome({
             onClick={() => {
               setMode('evaluation');
               setSelectedCategoryId('all');
-              setSuccessAppt(null);
             }}
             className="rounded-xl py-2.5 px-2 text-xs transition"
             style={
@@ -247,46 +360,18 @@ export function BookingHome({
         </div>
       </section>
 
-      {successAppt && (
-        <div className="rounded-[22px] border border-emerald-200 bg-emerald-50 p-4 text-emerald-950 shadow-sm space-y-2.5">
-          <div className="flex items-start gap-2.5">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
-            <div>
-              <h3 className="text-xs font-extrabold">Agendamento registrado! ({successAppt.service_name})</h3>
-              <p className="text-[11px] text-emerald-800 mt-0.5">
-                {formatDateBR(successAppt.date)} • {successAppt.start_time} às {successAppt.end_time} com{' '}
-                <strong>{successAppt.staff_name}</strong>.
-              </p>
-              <p className="text-[11px] text-emerald-700 mt-1">
-                Confirme sua presença respondendo <strong>CONFIRMAR</strong> no WhatsApp.
-              </p>
-            </div>
-          </div>
-          <a
-            href={`https://wa.me/${(clinic.provider_whatsapp || '').replace(/\D/g, '')}?text=${encodeURIComponent(
-              `CONFIRMAR agendamento #${successAppt.id} (${successAppt.service_name} em ${formatDateBR(successAppt.date)} às ${successAppt.start_time})`
-            )}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow hover:bg-emerald-700"
-          >
-            Confirmar no WhatsApp Real
-          </a>
-        </div>
-      )}
-
-      {/* Eyebrow SERVIÇOS + Pílulas de Categoria */}
+      {/* Eyebrow SERVIÇOS + Pílulas em linha única deslizável horizontalmente */}
       <section className="space-y-3">
         <p className="text-center text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
           SERVIÇOS
         </p>
 
         {mode === 'paid' && (
-          <div className="flex flex-wrap items-center justify-center gap-2">
+          <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto px-0.5 py-0.5">
             <button
               type="button"
               onClick={() => setSelectedCategoryId('all')}
-              className="rounded-full px-4 py-1.5 text-xs font-bold transition border"
+              className="shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition border"
               style={
                 selectedCategoryId === 'all'
                   ? {
@@ -310,7 +395,7 @@ export function BookingHome({
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategoryId(cat.id)}
-                  className="rounded-full px-4 py-1.5 text-xs font-bold transition border"
+                  className="shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition border"
                   style={
                     selectedCategoryId === cat.id
                       ? {
@@ -331,10 +416,11 @@ export function BookingHome({
           </div>
         )}
 
-        {/* Cards editoriais de tratamento em largura total */}
+        {/* Cards editoriais de tratamento */}
         {visibleServices.length === 0 ? (
           <div className="brand-card p-6 text-center text-xs opacity-70">
-            Nenhum serviço disponível nesta categoria.
+            Nenhum serviço cadastrado ainda. O administrador pode cadastrar serviços em{' '}
+            <strong>Perfil → Serviços</strong>.
           </div>
         ) : (
           <div className="space-y-4">
@@ -342,6 +428,7 @@ export function BookingHome({
               const photos = svc.photos || [];
               const photoIdx = activePhotoByService[svc.id] ?? 0;
               const mainPhoto = photos[photoIdx] || photos[0];
+              const showCounter = counterVisibleByService[svc.id] ?? false;
 
               return (
                 <article
@@ -353,94 +440,99 @@ export function BookingHome({
                     boxShadow: '0 8px 28px rgba(20, 17, 15, 0.06)',
                   }}
                 >
-                  {/* Carrossel grande de foto com badge categoria, contador e pontinhos */}
-                  <div className="relative h-60 w-full bg-slate-900 select-none">
-                    {mainPhoto ? (
+                  {/* Carrossel com troca automática a cada 4s + deslize por arrasto (sem setinhas) */}
+                  {mainPhoto && (
+                    <div
+                      className="relative h-60 w-full bg-slate-900 select-none touch-pan-y cursor-grab active:cursor-grabbing"
+                      onPointerDown={(e) => {
+                        suppressClickRef.current = false;
+                        swipeStartRef.current = { serviceId: svc.id, x: e.clientX, y: e.clientY };
+                      }}
+                      onPointerUp={(e) => {
+                        const start = swipeStartRef.current;
+                        swipeStartRef.current = null;
+                        if (!start || start.serviceId !== svc.id) return;
+                        const dx = e.clientX - start.x;
+                        const dy = e.clientY - start.y;
+                        if (Math.abs(dx) >= 35 && Math.abs(dx) > Math.abs(dy)) {
+                          suppressClickRef.current = true;
+                          changePhoto(svc.id, photos.length, dx < 0 ? 1 : -1, false);
+                        }
+                      }}
+                      onPointerCancel={() => {
+                        swipeStartRef.current = null;
+                      }}
+                    >
                       <img
                         src={mainPhoto}
                         alt={svc.name}
-                        onClick={() => setLightboxUrl(mainPhoto)}
-                        className="h-full w-full object-cover cursor-zoom-in"
+                        draggable={false}
+                        onClick={() => {
+                          if (suppressClickRef.current) {
+                            suppressClickRef.current = false;
+                            return;
+                          }
+                          setLightboxUrl(mainPhoto);
+                        }}
+                        className="h-full w-full object-cover"
                       />
-                    ) : (
-                      <div className="h-full w-full flex items-center justify-center text-white/60 text-xs">
-                        Sem foto
-                      </div>
-                    )}
 
-                    {/* Badge branca de categoria */}
-                    <span
-                      className="absolute top-3.5 left-3.5 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold shadow-sm"
-                      style={{ color: 'var(--text)' }}
-                    >
-                      {svc.category_name}
-                    </span>
-
-                    {/* Contador 1/N */}
-                    {photos.length > 0 && (
-                      <span className="absolute top-3.5 right-3.5 rounded-full bg-black/55 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-white">
-                        {photoIdx + 1}/{photos.length}
+                      {/* Badge branca de categoria */}
+                      <span
+                        className="absolute top-3.5 left-3.5 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold shadow-sm"
+                        style={{ color: 'var(--text)' }}
+                      >
+                        {svc.category_name}
                       </span>
-                    )}
 
-                    {/* Setas laterais e pontinhos inferiores */}
-                    {photos.length > 1 && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActivePhotoByService((prev) => ({
-                              ...prev,
-                              [svc.id]: (photoIdx - 1 + photos.length) % photos.length,
-                            }));
-                          }}
-                          aria-label="Foto anterior"
-                          className="absolute left-2.5 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-1.5 text-white hover:bg-black/60"
+                      {/* Contador 1/N visível por 2 segundos e depois some */}
+                      {photos.length > 0 && (
+                        <span
+                          className={`pointer-events-none absolute top-3.5 right-3.5 rounded-full bg-black/55 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-white transition-opacity duration-300 ${
+                            showCounter ? 'opacity-100' : 'opacity-0'
+                          }`}
                         >
-                          <ChevronLeft className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setActivePhotoByService((prev) => ({
-                              ...prev,
-                              [svc.id]: (photoIdx + 1) % photos.length,
-                            }));
-                          }}
-                          aria-label="Próxima foto"
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-1.5 text-white hover:bg-black/60"
-                        >
-                          <ChevronRight className="h-4 w-4" />
-                        </button>
+                          {photoIdx + 1}/{photos.length}
+                        </span>
+                      )}
 
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
-                        <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-1.5">
-                          {photos.map((_, idx) => {
-                            const isActive = idx === photoIdx;
-                            return (
-                              <button
-                                key={`${svc.id}-dot-${idx}`}
-                                type="button"
-                                aria-label={`Ir para foto ${idx + 1}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActivePhotoByService((prev) => ({ ...prev, [svc.id]: idx }));
-                                }}
-                                className={`h-1.5 rounded-full transition-all ${
-                                  isActive ? 'w-5 bg-white' : 'w-1.5 bg-white/55 hover:bg-white/80'
-                                }`}
-                              />
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
-                  </div>
+                      {photos.length > 1 && (
+                        <>
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/55 via-black/15 to-transparent" />
+                          <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-1.5">
+                            {photos.map((_, idx) => {
+                              const isActive = idx === photoIdx;
+                              return (
+                                <button
+                                  key={`${svc.id}-dot-${idx}`}
+                                  type="button"
+                                  aria-label={`Ir para foto ${idx + 1}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    changePhoto(svc.id, photos.length, idx, true);
+                                  }}
+                                  className={`h-1.5 rounded-full transition-all ${
+                                    isActive ? 'w-5 bg-white' : 'w-1.5 bg-white/55 hover:bg-white/80'
+                                  }`}
+                                />
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   {/* Corpo centralizado do card */}
                   <div className="p-5 text-center">
+                    {!mainPhoto && (
+                      <span
+                        className="mb-2 inline-block rounded-full px-3 py-1 text-[11px] font-bold"
+                        style={{ backgroundColor: 'var(--brand-soft)', color: 'var(--brand-accent)' }}
+                      >
+                        {svc.category_name}
+                      </span>
+                    )}
                     <h3 className="text-[17px] font-extrabold tracking-tight leading-snug">
                       {svc.name}
                     </h3>
@@ -458,21 +550,19 @@ export function BookingHome({
                       <button
                         type="button"
                         onClick={() => openBookingFor(svc)}
-                        className="brand-btn flex-1 rounded-2xl py-3 px-3 text-xs font-extrabold shadow-sm"
+                        className="brand-btn flex-1 rounded-2xl py-3 px-4 text-xs font-extrabold shadow-sm"
                       >
-                        {mode === 'paid'
-                          ? requireUpfront
-                            ? 'Agendar e pagar via Pix'
-                            : 'Agendar tratamento'
-                          : 'Agendar avaliação gratuita'}
+                        Agendar este serviço
                       </button>
                       <button
                         type="button"
                         onClick={() => setDetailsModalService(svc)}
-                        className="rounded-2xl border bg-white px-5 py-3 text-xs font-bold transition hover:bg-black/[0.02]"
+                        aria-label="Detalhes do serviço"
+                        title="Detalhes do serviço"
+                        className="h-11 w-11 shrink-0 rounded-2xl border bg-white flex items-center justify-center transition hover:bg-black/[0.03]"
                         style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                       >
-                        Detalhes
+                        <Info className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
@@ -516,30 +606,30 @@ export function BookingHome({
 
             <p className="text-xs text-slate-600 leading-relaxed">{detailsModalService.description}</p>
 
-            {/* Galeria completa de fotos */}
-            <div className="space-y-2">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                Fotos do procedimento ({detailsModalService.photos.length})
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {detailsModalService.photos.map((url, idx) => (
-                  <button
-                    key={`${detailsModalService.id}-gal-${idx}`}
-                    type="button"
-                    onClick={() => setLightboxUrl(url)}
-                    className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 aspect-[4/3]"
-                  >
-                    <img
-                      src={url}
-                      alt={`${detailsModalService.name} ${idx + 1}`}
-                      className="h-full w-full object-cover"
-                    />
-                  </button>
-                ))}
+            {detailsModalService.photos.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Fotos do procedimento ({detailsModalService.photos.length})
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {detailsModalService.photos.map((url, idx) => (
+                    <button
+                      key={`${detailsModalService.id}-gal-${idx}`}
+                      type="button"
+                      onClick={() => setLightboxUrl(url)}
+                      className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 aspect-[4/3]"
+                    >
+                      <img
+                        src={url}
+                        alt={`${detailsModalService.name} ${idx + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* Profissionais */}
             <div className="space-y-2">
               <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
                 Profissionais disponíveis
@@ -569,7 +659,7 @@ export function BookingHome({
               }}
               className="brand-btn w-full rounded-2xl py-3.5 text-xs font-extrabold shadow-md"
             >
-              Agendar este tratamento
+              Agendar este serviço
             </button>
           </div>
         </div>
@@ -624,7 +714,7 @@ export function BookingHome({
                       <img src={st.avatar_url || ''} alt={st.name} className="h-9 w-9 rounded-full shrink-0" />
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold truncate">{st.name}</p>
-                        <p className="text-[11px] text-slate-500 truncate">{st.specialty}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{st.specialty || 'Especialista'}</p>
                       </div>
                       {chosen && <UserCheck className="h-4 w-4 shrink-0" style={{ color: 'var(--brand-accent)' }} />}
                     </button>
@@ -633,7 +723,7 @@ export function BookingHome({
               </div>
             </div>
 
-            {/* Data */}
+            {/* Data + WhatsApp do cliente se ainda não preenchido */}
             <div>
               <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">
                 2. Data do atendimento
@@ -648,6 +738,23 @@ export function BookingHome({
                   className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 py-2 text-xs font-semibold"
                 />
               </div>
+
+              {user.role === 'client' && !user.phone && (
+                <div className="mt-2.5">
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                    Seu WhatsApp (com DDD) *
+                  </label>
+                  <input
+                    required
+                    type="tel"
+                    value={bookingPhone}
+                    onChange={(e) => setBookingPhone(e.target.value)}
+                    placeholder="Ex: 81999998888"
+                    className="w-full rounded-xl border border-amber-300 bg-amber-50/50 px-3 py-2 text-xs font-semibold"
+                  />
+                </div>
+              )}
+
               <input
                 type="text"
                 value={notes}
@@ -740,11 +847,59 @@ export function BookingHome({
               {submitting
                 ? 'Agendando...'
                 : mode === 'paid' && requireUpfront
-                  ? `Pagar ${formatMoney(bookingModalService.price_cents)} e Agendar`
-                  : mode === 'paid'
-                    ? 'Confirmar Agendamento'
-                    : 'Confirmar Avaliação Presencial'}
+                  ? `Continuar (${formatMoney(bookingModalService.price_cents)})`
+                  : 'Confirmar Agendamento'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Popup automático pós-agendamento: Confirme sua agenda pelo WhatsApp */}
+      {confirmWhatsappModal && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-[390px] rounded-[24px] bg-white p-5 text-center text-slate-900 shadow-2xl space-y-4">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 shadow-sm">
+              <WhatsAppSymbolSvg className="h-8 w-8" />
+            </div>
+
+            <div className="space-y-1.5">
+              <h3 className="text-base font-extrabold">Confirme sua agenda pelo WhatsApp!</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Toque no botão abaixo para abrir a conversa no WhatsApp com o studio já preenchida e receber a confirmação da nossa IA.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left text-[11px] text-slate-700 whitespace-pre-line leading-relaxed max-h-44 overflow-y-auto">
+              {buildBookingConfirmationMessage(confirmWhatsappModal, clinic.name)}
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <a
+                href={
+                  clinicWaDigits
+                    ? `https://wa.me/${clinicWaDigits}?text=${encodeURIComponent(
+                        buildBookingConfirmationMessage(confirmWhatsappModal, clinic.name)
+                      )}`
+                    : `https://wa.me/?text=${encodeURIComponent(
+                        buildBookingConfirmationMessage(confirmWhatsappModal, clinic.name)
+                      )}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] hover:bg-[#1FB858] py-3.5 text-xs font-extrabold text-white shadow-md transition"
+              >
+                Abrir WhatsApp e Enviar Confirmação
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+
+              <button
+                type="button"
+                onClick={() => setConfirmWhatsappModal(null)}
+                className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Fechar
+              </button>
+            </div>
           </div>
         </div>
       )}

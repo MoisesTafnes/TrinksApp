@@ -57,13 +57,17 @@ function formatChatId(phone) {
   return `${digits}@c.us`;
 }
 
-function isConfirmationText(text) {
-  const norm = String(text || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-  return /\b(confirmar|confirmo|confirmado|sim|ok|vou sim|estarei la|combinado)\b/.test(norm);
+function phonesMatchBR(a, b) {
+  const da = String(a || '').replace(/\D/g, '');
+  const db = String(b || '').replace(/\D/g, '');
+  if (da.length < 8 || db.length < 8) return false;
+  return da.slice(-8) === db.slice(-8);
+}
+
+function formatDateBRShort(isoDate) {
+  if (!isoDate || !isoDate.includes('-')) return isoDate || '';
+  const [y, m, d] = isoDate.split('-');
+  return `${d}/${m}/${y}`;
 }
 
 function buildStatusPayload() {
@@ -101,8 +105,7 @@ async function updateAgentStatus(patch) {
   try {
     await supabase
       .from('whatsapp_agent_status')
-      .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq('id', 1);
+      .upsert({ id: 1, ...patch, updated_at: new Date().toISOString() }, { onConflict: 'id' });
   } catch {
     // ignore
   }
@@ -174,7 +177,7 @@ async function sendTextAndOptionalVoice(chatId, text, tag = 'msg') {
   return { audioUrl, sentAsAudio };
 }
 
-async function generateAiReply(clientName, incomingText) {
+async function generateAiReply(clientName, incomingText, verifiedContext = '') {
   try {
     const res = await fetch(`${AI_AGENT_URL}/chat`, {
       method: 'POST',
@@ -182,6 +185,7 @@ async function generateAiReply(clientName, incomingText) {
       body: JSON.stringify({
         message: incomingText,
         clientName,
+        verifiedContext,
         includeAudio: false,
       }),
     });
@@ -191,6 +195,10 @@ async function generateAiReply(clientName, incomingText) {
     }
   } catch (err) {
     console.warn('[WPP] ai-agent indisponível, usando fallback local:', err?.message || err);
+  }
+
+  if (verifiedContext) {
+    return verifiedContext;
   }
 
   let clinic = {
@@ -275,19 +283,25 @@ async function handleIncomingWppMessage(msg) {
   if (!text) return;
 
   const senderDigits = String(msg.from || '').replace(/\D/g, '');
+  console.log(`[WPP] Mensagem recebida de ${senderDigits}: ${text}`);
   let matched = null;
 
   if (supabase) {
     const { data: clients } = await supabase.from('profiles').select('id, name, phone');
-    matched =
-      (clients || []).find((c) => {
-        const p = String(c.phone || '').replace(/\D/g, '');
-        return p.length >= 8 && (senderDigits.endsWith(p.slice(-8)) || p.endsWith(senderDigits.slice(-8)));
-      }) || null;
+    matched = (clients || []).find((c) => phonesMatchBR(c.phone, senderDigits)) || null;
   }
 
   const clientName = matched?.name || msg.notifyName || msg.sender?.pushname || 'Cliente';
   const clientPhone = matched?.phone || senderDigits;
+
+  const idMatch = text.match(/#(\d+)/);
+  const requestedApptId = idMatch ? Number(idMatch[1]) : null;
+  const norm = text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  const isConfirm = /\b(confirmar|confirmo|confirmado|sim|ok|vou sim|estarei la|combinado)\b/.test(norm);
 
   if (supabase) {
     await supabase.from('whatsapp_messages').insert({
@@ -295,45 +309,84 @@ async function handleIncomingWppMessage(msg) {
       recipient_phone: clientPhone,
       recipient_name: clientName,
       user_id: matched?.id || null,
+      appointment_id: requestedApptId,
       direction: 'inbound',
       kind: 'confirmation_reply',
       body: text,
       delivery_status: 'received',
     });
 
-    if (matched && isConfirmationText(text)) {
-      const { data: pending } = await supabase
-        .from('appointments')
-        .select('id, date, start_time, end_time, services(name)')
-        .eq('client_id', matched.id)
-        .eq('status', 'pending_confirmation')
-        .order('date', { ascending: true })
-        .order('start_time', { ascending: true })
-        .limit(1)
-        .maybeSingle();
+    if (isConfirm || requestedApptId) {
+      let targetAppt = null;
+      const selectCols =
+        'id, client_id, date, start_time, end_time, status, type, payment_status, amount_cents, services(name), client:profiles!appointments_client_id_fkey(id, name, phone), staff:profiles!appointments_staff_id_fkey(name)';
 
-      if (pending) {
-        await supabase
+      if (requestedApptId) {
+        const { data: byId } = await supabase
           .from('appointments')
-          .update({
-            status: 'confirmed',
-            confirmed_via_whatsapp: true,
-            confirmed_at: new Date().toISOString(),
-          })
-          .eq('id', pending.id);
+          .select(selectCols)
+          .eq('id', requestedApptId)
+          .maybeSingle();
+        if (byId) targetAppt = byId;
+      }
 
-        const ackText = `Presença confirmada! Obrigado, ${clientName.split(' ')[0]}! Seu atendimento de ${pending.services?.name || 'procedimento'} no dia ${pending.date}, das ${pending.start_time} às ${pending.end_time}, já está confirmado no sistema. Enviaremos um lembrete duas horas antes.`;
-        const { audioUrl, sentAsAudio } = await sendTextAndOptionalVoice(msg.from, ackText, `ack-${pending.id}`);
+      if (!targetAppt && matched) {
+        const { data: pending } = await supabase
+          .from('appointments')
+          .select(selectCols)
+          .eq('client_id', matched.id)
+          .eq('status', 'pending_confirmation')
+          .order('date', { ascending: true })
+          .order('start_time', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (pending) targetAppt = pending;
+      }
+
+      if (targetAppt) {
+        const svcName = targetAppt.services?.name || 'procedimento';
+        const staffName = targetAppt.staff?.name || 'nossa equipe';
+        const targetClientName = targetAppt.client?.name || clientName;
+        const first = targetClientName.split(' ')[0];
+        const dateBr = formatDateBRShort(targetAppt.date);
+
+        let verifiedSummary = '';
+        if (targetAppt.status === 'cancelled') {
+          verifiedSummary = `Oi ${first}! Verificamos no sistema e o agendamento #${targetAppt.id} (${svcName}) consta como cancelado. Caso queira remarcar, basta escolher um novo horário no aplicativo.`;
+        } else if (targetAppt.status === 'confirmed') {
+          verifiedSummary = `Tudo certo, ${first}! Confirmamos no nosso sistema que seu agendamento #${targetAppt.id} de ${svcName} no dia ${dateBr}, das ${targetAppt.start_time} às ${targetAppt.end_time}, com ${staffName}, já está confirmado.`;
+        } else {
+          await supabase
+            .from('appointments')
+            .update({
+              status: 'confirmed',
+              confirmed_via_whatsapp: true,
+              confirmed_at: new Date().toISOString(),
+            })
+            .eq('id', targetAppt.id);
+
+          if (targetAppt.client?.id && !String(targetAppt.client?.phone || '').trim() && senderDigits) {
+            await supabase
+              .from('profiles')
+              .update({ phone: `+${senderDigits}` })
+              .eq('id', targetAppt.client.id);
+          }
+
+          verifiedSummary = `Agendamento #${targetAppt.id} verificado e CONFIRMADO no banco de dados para ${targetClientName}: Serviço ${svcName}, dia ${dateBr}, das ${targetAppt.start_time} às ${targetAppt.end_time}, com ${staffName}. Enviaremos um lembrete duas horas antes.`;
+        }
+
+        const aiAck = await generateAiReply(targetClientName, text, verifiedSummary);
+        const { audioUrl, sentAsAudio } = await sendTextAndOptionalVoice(msg.from, aiAck, `ack-${targetAppt.id}`);
 
         await supabase.from('whatsapp_messages').insert({
           recipient_role: 'client',
           recipient_phone: clientPhone,
-          recipient_name: clientName,
-          user_id: matched.id,
-          appointment_id: pending.id,
+          recipient_name: targetClientName,
+          user_id: targetAppt.client_id || matched?.id || null,
+          appointment_id: targetAppt.id,
           direction: 'outbound',
           kind: 'confirmation_ack',
-          body: ackText,
+          body: aiAck,
           delivery_status: 'sent',
           audio_url: audioUrl,
           sent_as_audio: sentAsAudio,

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { backend } from '../lib/backend';
 import { formatDateBR, formatMoney, type Appointment, type User } from '../types';
+import { normalizeBrWhatsApp } from './BookingHome';
 
 interface AppointmentsListProps {
   user: User;
@@ -34,7 +35,7 @@ export function AppointmentsList({
   const [confirmCancelAppt, setConfirmCancelAppt] = useState<Appointment | null>(null);
 
   const isStaffOrAdmin = user.role === 'admin' || user.role === 'staff';
-  const clinicDigits = String(clinicWhatsapp || '').replace(/\D/g, '');
+  const clinicDigits = normalizeBrWhatsApp(clinicWhatsapp);
 
   const totalCount = appointments.length;
   const pendingCount = useMemo(
@@ -186,7 +187,7 @@ export function AppointmentsList({
             const afterCount = appt.photos.filter((p) => p.phase === 'after').length;
             const totalPhotos = beforeCount + afterCount;
             const shortDate = `${appt.date.slice(8, 10)}/${appt.date.slice(5, 7)}`;
-            const confirmMessage = `CONFIRMAR meu agendamento de ${appt.service_name} em ${formatDateBR(appt.date)} às ${appt.start_time}.`;
+            const confirmMessage = `CONFIRMAR AGENDAMENTO #${appt.id}\nOlá! Quero confirmar ${appt.service_name} no dia ${formatDateBR(appt.date)} às ${appt.start_time}.`;
             const waConfirmUrl = clinicDigits
               ? `https://wa.me/${clinicDigits}?text=${encodeURIComponent(confirmMessage)}`
               : `https://wa.me/?text=${encodeURIComponent(confirmMessage)}`;

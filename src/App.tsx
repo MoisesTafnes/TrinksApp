@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, CalendarCheck, Download, LogOut, User as UserIcon } from 'lucide-react';
-import { AdminPanel, getUserInitials } from './components/AdminPanel';
+import { Calendar, CalendarCheck, Download, LogOut, Palette, User as UserIcon } from 'lucide-react';
+import { AdminPanel, ProfileAvatarPicker } from './components/AdminPanel';
 import { AppointmentsList } from './components/AppointmentsList';
 import { BookingHome } from './components/BookingHome';
 import { EvaluationActionModal } from './components/EvaluationActionModal';
@@ -19,6 +19,7 @@ export default function App() {
   const [authLoaded, setAuthLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [clientPalette, setClientPalette] = useState<ThemePalette>(() => loadCachedTheme());
+  const [showAllClientPalettes, setShowAllClientPalettes] = useState(false);
   const [forceInstallModal, setForceInstallModal] = useState(false);
 
   const [clinic, setClinic] = useState<ClinicSettings | null>(null);
@@ -210,6 +211,7 @@ export default function App() {
                   'Agendamento registrado! Você receberá confirmação e lembrete no WhatsApp.'
                 );
               }}
+              onUserUpdated={(updated) => setUser(updated)}
               onOpenInstallModal={() => setForceInstallModal(true)}
             />
           )}
@@ -234,18 +236,14 @@ export default function App() {
                 services={services}
                 staff={staff}
                 onRefreshAll={loadCatalog}
+                onUserUpdated={(updated) => setUser(updated)}
                 onLogout={handleLogout}
               />
             ) : (
               <div className="space-y-6">
                 <header className="flex flex-col items-center text-center pt-1 gap-2.5">
-                  <div
-                    className="h-20 w-20 rounded-full flex items-center justify-center text-2xl font-extrabold text-white border-4 border-white shadow-md"
-                    style={{ backgroundColor: 'var(--brand-primary)' }}
-                  >
-                    {getUserInitials(user.name)}
-                  </div>
-                  <p className="text-xs opacity-65">Identidade visual e preferências da sua conta.</p>
+                  <ProfileAvatarPicker user={user} onUpdated={(updated) => setUser(updated)} />
+                  <p className="text-xs opacity-65">Toque na foto para alterar • {user.name}</p>
                 </header>
 
                 <section className="space-y-2.5">
@@ -253,7 +251,7 @@ export default function App() {
                     PALETA DA MARCA
                   </p>
                   <div className="space-y-2.5">
-                    {THEME_PRESETS.slice(0, 3).map((preset) => {
+                    {(showAllClientPalettes ? THEME_PRESETS : THEME_PRESETS.slice(0, 3)).map((preset) => {
                       const active = clientPalette.preset_id === preset.preset_id;
                       return (
                         <button
@@ -289,6 +287,19 @@ export default function App() {
                       );
                     })}
                   </div>
+                  {THEME_PRESETS.length > 3 && (
+                    <div className="flex justify-center pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllClientPalettes((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded-full border bg-white px-3.5 py-1 text-[11px] font-bold opacity-75 hover:opacity-100"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <Palette className="h-3 w-3" style={{ color: 'var(--brand-accent)' }} />
+                        {showAllClientPalettes ? 'Mostrar menos cores' : `Ver mais cores (+${THEME_PRESETS.length - 3})`}
+                      </button>
+                    </div>
+                  )}
                 </section>
 
                 <section className="space-y-2.5">
@@ -335,6 +346,19 @@ export default function App() {
                       Sair
                     </button>
                   </div>
+                  {THEME_PRESETS.length > 3 && (
+                    <div className="flex justify-center pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllClientPalettes((v) => !v)}
+                        className="inline-flex items-center gap-1 rounded-full border bg-white px-3.5 py-1 text-[11px] font-bold opacity-75 hover:opacity-100"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <Palette className="h-3 w-3" style={{ color: 'var(--brand-accent)' }} />
+                        {showAllClientPalettes ? 'Mostrar menos cores' : `Ver mais cores (+${THEME_PRESETS.length - 3})`}
+                      </button>
+                    </div>
+                  )}
                 </section>
               </div>
             ))}

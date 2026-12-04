@@ -156,7 +156,7 @@ async function getLiveClinicAndServicesContext() {
   return { clinic, servicesText };
 }
 
-async function buildAiReply({ message, clientName = 'Cliente' }) {
+async function buildAiReply({ message, clientName = 'Cliente', verifiedContext = '' }) {
   const cfg = readConfig();
   const entries = await getKnowledgeBase();
   const matched = searchKnowledge(entries, message);
@@ -181,6 +181,7 @@ Google Maps: ${clinic.google_maps_url}
 Horário: ${clinic.open_hour} às ${clinic.close_hour}
 
 ${servicesText ? `Catálogo de Serviços e Preços Atuais:\n${servicesText}\n` : ''}
+${verifiedContext ? `VERIFICAÇÃO OFICIAL NO BANCO DE DADOS (use estes dados exatamente como confirmados):\n${verifiedContext}\n` : ''}
 Base de Conhecimento Categorizada:
 ${fullKbSummary}
 
@@ -217,6 +218,15 @@ Pergunta do cliente: "${message}"`;
   }
 
   // Fallback inteligente estruturado na base de conhecimento por categorias
+  if (verifiedContext) {
+    return {
+      reply: verifiedContext,
+      engine: 'IA Categorizada + Banco Supabase',
+      matchedCategory: 'WhatsApp & Confirmação',
+      matchedTitles: ['Confirmação de Agenda'],
+    };
+  }
+
   const first = clientName.split(' ')[0];
   const lower = normalizeStr(message);
   let reply = '';
@@ -346,12 +356,16 @@ app.post('/tts', async (req, res) => {
 });
 
 app.post('/chat', async (req, res) => {
-  const { message, clientName, includeAudio } = req.body || {};
+  const { message, clientName, verifiedContext, includeAudio } = req.body || {};
   if (!message?.trim()) {
     res.status(400).json({ error: 'Mensagem é obrigatória.' });
     return;
   }
-  const result = await buildAiReply({ message: message.trim(), clientName: clientName || 'Cliente' });
+  const result = await buildAiReply({
+    message: message.trim(),
+    clientName: clientName || 'Cliente',
+    verifiedContext: typeof verifiedContext === 'string' ? verifiedContext : '',
+  });
   let audioBase64DataUrl = null;
   if (includeAudio) {
     const cfg = readConfig();

@@ -209,6 +209,8 @@ declare
   display_name text;
   slug_base text;
   final_slug text;
+  has_admin boolean;
+  assigned_role text;
 begin
   display_name := coalesce(
     new.raw_user_meta_data ->> 'full_name',
@@ -228,6 +230,9 @@ begin
         avatar_url = coalesce(new.raw_user_meta_data ->> 'avatar_url', new.raw_user_meta_data ->> 'picture', existing_profile.avatar_url)
     where id = existing_profile.id;
   else
+    select exists(select 1 from public.profiles where role = 'admin') into has_admin;
+    assigned_role := case when not has_admin then 'admin' else 'client' end;
+
     slug_base := regexp_replace(lower(display_name), '[^a-z0-9]+', '-', 'g');
     slug_base := trim(both '-' from left(slug_base, 24));
     if slug_base = '' then
@@ -242,13 +247,15 @@ begin
       display_name,
       coalesce(new.raw_user_meta_data ->> 'avatar_url', new.raw_user_meta_data ->> 'picture'),
       '',
-      'client',
-      '',
+      assigned_role,
+      case when assigned_role = 'admin' then 'Proprietária / Especialista' else '' end,
       final_slug
     );
 
-    insert into public.abandoned_sessions (client_id, status)
-    values (new.id, 'active');
+    if assigned_role = 'client' then
+      insert into public.abandoned_sessions (client_id, status)
+      values (new.id, 'active');
+    end if;
   end if;
 
   return new;
@@ -281,7 +288,7 @@ create policy "clinic_admin_write" on public.clinic_settings for all using (publ
 
 drop policy if exists "profiles_read_own_or_staff" on public.profiles;
 create policy "profiles_read_own_or_staff" on public.profiles
-  for select using (id = auth.uid() or role = 'staff' or public.is_staff_or_admin());
+  for select using (id = auth.uid() or role in ('staff', 'admin') or public.is_staff_or_admin());
 drop policy if exists "profiles_update_own_or_admin" on public.profiles;
 create policy "profiles_update_own_or_admin" on public.profiles
   for update using (id = auth.uid() or public.is_admin()) with check (id = auth.uid() or public.is_admin());
@@ -373,51 +380,20 @@ drop policy if exists "procedure_photos_auth_delete" on storage.objects;
 create policy "procedure_photos_auth_delete" on storage.objects
   for delete using (bucket_id = 'procedure-photos' and auth.uid() is not null);
 
--- Dados iniciais (idempotentes)
+-- Dados iniciais (limpos, sem serviços ou atendimentos fictícios)
 insert into public.clinic_settings (id, name, address, google_maps_url, provider_whatsapp, provider_name, open_hour, close_hour, theme_palette)
 values (
   1,
   'WB — Studio Beleza Walkiane Buàrque',
   'Av. Paulista, 1578 - Bela Vista, São Paulo - SP, 01310-200',
   'https://www.google.com/maps/search/?api=1&query=Av.+Paulista,+1578+-+Bela+Vista,+Sao+Paulo+-+SP',
-  '+55 11 99999-0001',
-  'Walkiane Buàrque (Prestador)',
+  '+55 81 99673-3246',
+  'Walkiane Buàrque',
   '08:00',
   '19:00',
   '{"preset_id":"wb-champagne","name":"WB Ouro Champagne & Ônix","brand_dark":"#14110F","brand_mid":"#2E2218","brand_primary":"#C59B5F","brand_accent":"#9A723A","bg_color":"#FBF7F0","surface_color":"#FFFFFF","border_color":"#E8DAC6","text_color":"#1C1814"}'::jsonb
 )
 on conflict (id) do nothing;
-
-insert into public.profiles (email, name, avatar_url, phone, role, specialty, space_slug)
-values
-  (
-    'admin@studioessence.com.br',
-    'Mariana Costa',
-    'https://api.dicebear.com/9.x/initials/svg?seed=Mariana+Costa&backgroundColor=0f172a',
-    '+55 11 99999-0001',
-    'admin',
-    'Gestão & Coordenação Clínica',
-    'admin-studio-essence'
-  ),
-  (
-    'camila.silva@studioessence.com.br',
-    'Dra. Camila Silva',
-    'https://api.dicebear.com/9.x/initials/svg?seed=Camila+Silva&backgroundColor=059669',
-    '+55 11 99999-0002',
-    'staff',
-    'Esteticista Facial & Corporal',
-    'staff-camila-silva'
-  ),
-  (
-    'rafael.mendes@studioessence.com.br',
-    'Dr. Rafael Mendes',
-    'https://api.dicebear.com/9.x/initials/svg?seed=Rafael+Mendes&backgroundColor=4f46e5',
-    '+55 11 99999-0003',
-    'staff',
-    'Biomédico Esteta & Harmonização',
-    'staff-rafael-mendes'
-  )
-on conflict (email) do nothing;
 
 insert into public.categories (name, description, color, sort_order)
 values
@@ -426,49 +402,3 @@ values
   ('Estética Corporal', 'Tratamentos modeladores, drenagem e bem-estar', '#d97706', 3),
   ('Harmonização', 'Procedimentos avançados de contorno e equilíbrio facial', '#7c3aed', 4)
 on conflict (name) do nothing;
-
-do $$
-declare
-  cat_eval bigint;
-  cat_facial bigint;
-  cat_corp bigint;
-  cat_harm bigint;
-  camila_id uuid;
-  rafael_id uuid;
-  s_id bigint;
-begin
-  if (select count(*) from public.services) = 0 then
-    select id into cat_eval from public.categories where name = 'Avaliação';
-    select id into cat_facial from public.categories where name = 'Estética Facial';
-    select id into cat_corp from public.categories where name = 'Estética Corporal';
-    select id into cat_harm from public.categories where name = 'Harmonização';
-
-    select id into camila_id from public.profiles where email = 'camila.silva@studioessence.com.br';
-    select id into rafael_id from public.profiles where email = 'rafael.mendes@studioessence.com.br';
-
-    insert into public.services (category_id, name, description, price_cents, duration_minutes, requires_payment, is_evaluation, active, photos)
-    values (cat_eval, 'Avaliação Presencial Completa', 'Análise facial e corporal presencial para definir o melhor plano de tratamento sem custo.', 0, 30, false, true, true, '["/poc/fiber-brow.jpg","/poc/skincare-wb.jpg","/poc/restauracao-fios.jpg","/poc/wb-studio-card.png"]'::jsonb)
-    returning id into s_id;
-    insert into public.service_staff (service_id, staff_id) values (s_id, camila_id), (s_id, rafael_id);
-
-    insert into public.services (category_id, name, description, price_cents, duration_minutes, requires_payment, is_evaluation, active, photos)
-    values (cat_harm, 'Fiber Brow — Nano Fio Coreano', 'Efeito natural das sobrancelhas com tecnologia coreana, preenchimento fio a fio e beleza em harmonia.', 58000, 90, true, false, true, '["/poc/fiber-brow.jpg","/poc/wb-studio-card.png","/poc/skincare-wb.jpg","/poc/restauracao-fios.jpg"]'::jsonb)
-    returning id into s_id;
-    insert into public.service_staff (service_id, staff_id) values (s_id, camila_id), (s_id, rafael_id);
-
-    insert into public.services (category_id, name, description, price_cents, duration_minutes, requires_payment, is_evaluation, active, photos)
-    values (cat_facial, 'Cuidado Avançado com a Pele WB', 'Renovação da pele, hidratação profunda e proteção avançada com protocolos personalizados.', 28000, 60, true, false, true, '["/poc/skincare-wb.jpg","/poc/wb-studio-card.png","/poc/fiber-brow.jpg","/poc/restauracao-fios.jpg"]'::jsonb)
-    returning id into s_id;
-    insert into public.service_staff (service_id, staff_id) values (s_id, camila_id);
-
-    insert into public.services (category_id, name, description, price_cents, duration_minutes, requires_payment, is_evaluation, active, photos)
-    values (cat_harm, 'Restauração dos Fios — Brows Day 5D', 'Tecnologia avançada para estimular o crescimento e recuperar sobrancelhas, cabelos e barba.', 42000, 60, true, false, true, '["/poc/restauracao-fios.jpg","/poc/wb-studio-card.png","/poc/fiber-brow.jpg","/poc/skincare-wb.jpg"]'::jsonb)
-    returning id into s_id;
-    insert into public.service_staff (service_id, staff_id) values (s_id, rafael_id);
-
-    insert into public.services (category_id, name, description, price_cents, duration_minutes, requires_payment, is_evaluation, active, photos)
-    values (cat_corp, 'Drenagem Linfática', 'Massagem terapêutica para redução de retenção de líquidos e bem-estar.', 15000, 60, true, false, true, '["/poc/skincare-wb.jpg","/poc/wb-studio-card.png","/poc/restauracao-fios.jpg","/poc/fiber-brow.jpg"]'::jsonb)
-    returning id into s_id;
-    insert into public.service_staff (service_id, staff_id) values (s_id, camila_id);
-  end if;
-end $$;
