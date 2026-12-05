@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
-const SPLASH_SESSION_KEY = 'gendlez_intro_played_v1';
+const SPLASH_SESSION_KEY = 'gendlez_intro_played_v2';
 
 interface SplashVideoProps {
   onFinished?: () => void;
 }
 
 /**
- * Exibe o vídeo institucional de abertura da Gendlez uma vez por sessão,
- * com botão "Pular" e timeout de segurança caso o navegador bloqueie autoplay.
+ * Abertura animada nativa da Gendlez renderizada em tela cheia sem controles de player.
  */
 export function SplashVideo({ onFinished }: SplashVideoProps) {
   const [visible, setVisible] = useState<boolean>(() => {
@@ -38,12 +37,13 @@ export function SplashVideo({ onFinished }: SplashVideoProps) {
     if (!visible) return;
     const video = videoRef.current;
     if (video) {
+      video.defaultMuted = true;
+      video.muted = true;
       video.play().catch(() => {
-        // Fallback se autoplay for bloqueado no dispositivo
         setTimeout(dismiss, 1400);
       });
     }
-    const safetyTimer = setTimeout(dismiss, 7500);
+    const safetyTimer = setTimeout(dismiss, 8000);
     return () => clearTimeout(safetyTimer);
   }, [visible]);
 
@@ -51,8 +51,9 @@ export function SplashVideo({ onFinished }: SplashVideoProps) {
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#FAF4EC] transition-opacity duration-350 ${
-        fading ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      aria-hidden="true"
+      className={`fixed inset-0 z-[100] flex items-center justify-center bg-[#FAF4EC] overflow-hidden select-none pointer-events-none transition-opacity duration-350 ${
+        fading ? 'opacity-0' : 'opacity-100'
       }`}
     >
       <video
@@ -61,19 +62,14 @@ export function SplashVideo({ onFinished }: SplashVideoProps) {
         autoPlay
         muted
         playsInline
+        controls={false}
+        disablePictureInPicture
+        disableRemotePlayback
         preload="auto"
         onEnded={dismiss}
         onError={dismiss}
-        className="h-full w-full max-w-[440px] object-contain"
+        className="splash-native-video h-full w-full max-w-[440px] object-cover pointer-events-none select-none"
       />
-
-      <button
-        type="button"
-        onClick={dismiss}
-        className="absolute bottom-8 right-6 rounded-full bg-[#2E1428]/75 backdrop-blur-md border border-white/25 px-4 py-2 text-xs font-bold text-white shadow-lg hover:bg-[#2E1428] transition"
-      >
-        Pular
-      </button>
     </div>
   );
 }
