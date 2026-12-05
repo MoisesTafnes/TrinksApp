@@ -1,42 +1,30 @@
 {
   "id": "/",
-  "name": "WB — Studio Beleza",
-  "short_name": "Studio Beleza",
-  "description": "WB Studio Beleza Walkiane Buàrque — Agenda, Avaliação Presencial, Pagamento e Espaço do Cliente",
+  "name": "Gendlez",
+  "short_name": "Gendlez",
+  "description": "Gendlez — Agendamentos, Avaliações, Produtos, Pagamentos e Gestão Inteligente",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
-  "background_color": "#14110F",
-  "theme_color": "#14110F",
+  "background_color": "#FAF4EC",
+  "theme_color": "#2E1428",
   "lang": "pt-BR",
   "categories": ["beauty", "lifestyle", "business"],
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "/pwa-icon-192-v7.png",
+      "src": "/pwa-icon-192-gendlez-v1.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/pwa-icon-512-v7.png",
+      "src": "/pwa-icon-512-gendlez-v1.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "/pwa-maskable-192-v7.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
-      "src": "/pwa-maskable-512-v7.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
     }
   ]
 }

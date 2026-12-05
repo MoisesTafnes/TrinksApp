@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Search, ShieldCheck, UserCheck, UserPlus, X } from 'lucide-react';
-import { backend } from '../lib/backend';
-import { getRoleDisplayLabel, type User, type UserRole } from '../types';
+import { backend } from '../../infrastructure/backend';
+import { getRoleDisplayLabel, type User, type UserRole } from '../../domain/types';
 
 interface SuperAdminPanelProps {
   currentUser: User;

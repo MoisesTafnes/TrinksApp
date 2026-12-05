@@ -13,9 +13,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { backend } from '../lib/backend';
-import { formatDateBR, formatMoney, isAdminRole, type ClinicSettings, type StudioEvent, type User } from '../types';
-import { normalizeBrWhatsApp } from './BookingHome';
+import { backend } from '../../infrastructure/backend';
+import { formatDateBR, formatMoney, isAdminRole, type ClinicSettings, type StudioEvent, type User } from '../../domain/types';
+import { normalizeBrWhatsApp } from '../booking/BookingHome';
 
 interface EventsPageProps {
   user: User;

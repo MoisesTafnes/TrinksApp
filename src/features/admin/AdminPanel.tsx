@@ -26,15 +26,15 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { backend } from '../lib/backend';
+import { backend } from '../../infrastructure/backend';
 import {
   applyThemePalette,
   DEFAULT_THEME_PALETTE,
   extractPaletteFromImage,
   THEME_PRESETS,
   type ThemePalette,
-} from '../lib/theme';
-import { speakGestVez } from '../lib/voice';
+} from '../../infrastructure/themeEngine';
+import { speakGestVez } from '../../infrastructure/voiceService';
 import {
   formatMoney,
   type AbandonedSession,
@@ -44,7 +44,7 @@ import {
   type StaffMember,
   type User,
   type WhatsAppAgentStatus,
-} from '../types';
+} from '../../domain/types';
 
 interface KnowledgeEntry {
   id: number;
@@ -860,7 +860,7 @@ export function AdminPanel({
             <div className="flex items-center justify-between gap-2 pt-0.5">
               <div className="flex items-center gap-2.5">
                 <img
-                  src={clLogoUrl || '/logo-app-v7.png'}
+                  src={clLogoUrl || '/logo-gendlez-v1.png'}
                   alt="Logo da empresa"
                   className="h-10 w-10 rounded-xl object-contain border bg-black/5 p-0.5"
                   style={{ borderColor: 'var(--border)' }}

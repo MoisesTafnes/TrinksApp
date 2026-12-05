@@ -21,9 +21,9 @@ import {
   type UserRole,
   type WhatsAppAgentStatus,
   type WhatsAppMessage,
-} from '../types';
-import { isSupabaseConfigured, supabase } from './supabase';
-import { DEFAULT_THEME_PALETTE } from './theme';
+} from '../domain/types';
+import { isSupabaseConfigured, supabase } from './supabaseClient';
+import { DEFAULT_THEME_PALETTE } from './themeEngine';
 
 const LOCAL_DB_KEY = 'wall_studio_local_db_v3';
 const LOCAL_USER_KEY = 'wall_studio_local_user_id';
@@ -102,7 +102,7 @@ function createInitialLocalStore(): LocalStore {
     nextId: 100,
     clinic: {
       id: 1,
-      name: 'WB — Studio Beleza Walkiane Buàrque',
+      name: 'Gendlez',
       address: 'Av. Paulista, 1578 - Bela Vista, São Paulo - SP, 01310-200',
       google_maps_url:
         'https://www.google.com/maps/search/?api=1&query=Av.+Paulista,+1578+-+Bela+Vista,+Sao+Paulo+-+SP',

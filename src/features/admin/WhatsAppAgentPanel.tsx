@@ -11,9 +11,9 @@ import {
   Store,
   Volume2,
 } from 'lucide-react';
-import { backend } from '../lib/backend';
-import { speakGestVez, stopGestVezVoice } from '../lib/voice';
-import type { User, WhatsAppAgentStatus, WhatsAppMessage } from '../types';
+import { backend } from '../../infrastructure/backend';
+import { speakGestVez, stopGestVezVoice } from '../../infrastructure/voiceService';
+import type { User, WhatsAppAgentStatus, WhatsAppMessage } from '../../domain/types';
 
 interface WhatsAppAgentPanelProps {
   user: User;

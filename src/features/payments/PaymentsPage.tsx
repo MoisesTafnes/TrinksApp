@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Check, CheckCircle2, CreditCard, QrCode, Receipt, X } from 'lucide-react';
-import { backend } from '../lib/backend';
+import { backend } from '../../infrastructure/backend';
 import {
   calcDepositCents,
   formatDateBR,
@@ -11,7 +11,7 @@ import {
   paidSoFarCents,
   type Appointment,
   type User,
-} from '../types';
+} from '../../domain/types';
 
 interface PaymentsPageProps {
   user: User;

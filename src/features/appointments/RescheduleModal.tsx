@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Calendar, CheckCircle2, Clock, ExternalLink, UserCheck, X } from 'lucide-react';
-import { backend } from '../lib/backend';
+import { backend } from '../../infrastructure/backend';
 import {
   formatDateTimeBR,
   formatMoney,
@@ -9,9 +9,9 @@ import {
   type StaffMember,
   type TimeSlot,
   type User,
-} from '../types';
-import { WhatsAppSymbolSvg } from './AdminPanel';
-import { buildBookingConfirmationMessage, normalizeBrWhatsApp } from './BookingHome';
+} from '../../domain/types';
+import { WhatsAppSymbolSvg } from '../admin/AdminPanel';
+import { buildBookingConfirmationMessage, normalizeBrWhatsApp } from '../booking/BookingHome';
 
 interface RescheduleModalProps {
   user: User;

@@ -9,7 +9,7 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import { backend } from '../lib/backend';
+import { backend } from '../../infrastructure/backend';
 import {
   CANCEL_MIN_HOURS,
   RESCHEDULE_WINDOW_HOURS,
@@ -22,9 +22,9 @@ import {
   type Appointment,
   type Service,
   type User,
-} from '../types';
-import { WhatsAppSymbolSvg } from './AdminPanel';
-import { normalizeBrWhatsApp } from './BookingHome';
+} from '../../domain/types';
+import { WhatsAppSymbolSvg } from '../admin/AdminPanel';
+import { normalizeBrWhatsApp } from '../booking/BookingHome';
 import { RescheduleModal } from './RescheduleModal';
 
 interface AppointmentsListProps {

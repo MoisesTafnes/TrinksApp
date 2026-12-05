@@ -1,16 +1,15 @@
-const CACHE_NAME = 'wb-studio-pwa-v9';
+const CACHE_NAME = 'gendlez-pwa-v1';
 const ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/logo-app-v7.png',
-  '/favicon-v7.png',
-  '/favicon-32-v7.png',
-  '/pwa-icon-192-v7.png',
-  '/pwa-icon-512-v7.png',
-  '/pwa-maskable-192-v7.png',
-  '/pwa-maskable-512-v7.png',
-  '/apple-touch-icon-v7.png',
+  '/logo-gendlez-v1.png',
+  '/wordmark-gendlez-v1.png',
+  '/favicon-gendlez-v1.png',
+  '/favicon-32-gendlez-v1.png',
+  '/pwa-icon-192-gendlez-v1.png',
+  '/pwa-icon-512-gendlez-v1.png',
+  '/apple-touch-icon-gendlez-v1.png',
 ];
 
 self.addEventListener('push', (e) => {
@@ -20,13 +19,13 @@ self.addEventListener('push', (e) => {
   } catch {
     payload = { body: e.data ? e.data.text() : '' };
   }
-  const title = payload.title || 'WB — Studio Beleza';
+  const title = payload.title || 'Gendlez';
   const body = payload.body || 'Nova atualização do seu agendamento.';
   e.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: '/pwa-icon-192-v7.png',
-      badge: '/pwa-icon-192-v7.png',
+      icon: '/pwa-icon-192-gendlez-v1.png',
+      badge: '/pwa-icon-192-gendlez-v1.png',
     })
   );
 });

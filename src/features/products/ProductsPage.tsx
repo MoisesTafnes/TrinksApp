@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { backend } from '../lib/backend';
+import { backend } from '../../infrastructure/backend';
 import {
   formatMoney,
   isAdminRole,
@@ -25,9 +25,9 @@ import {
   type Product,
   type ProductOrder,
   type User,
-} from '../types';
-import { WhatsAppSymbolSvg } from './AdminPanel';
-import { normalizeBrWhatsApp } from './BookingHome';
+} from '../../domain/types';
+import { WhatsAppSymbolSvg } from '../admin/AdminPanel';
+import { normalizeBrWhatsApp } from '../booking/BookingHome';
 
 interface ProductsPageProps {
   user: User;

@@ -11,7 +11,7 @@ export interface ThemePalette {
   text_color: string;
 }
 
-export const THEME_CACHE_KEY = 'wb_studio_theme_v1';
+export const THEME_CACHE_KEY = 'gendlez_theme_v1';
 
 export const POC_BRAND_IMAGES = [
   '/poc/fiber-brow.jpg',
@@ -21,16 +21,16 @@ export const POC_BRAND_IMAGES = [
 ];
 
 export const DEFAULT_THEME_PALETTE: ThemePalette = {
-  preset_id: 'wb-champagne',
-  name: 'WB Ouro Champagne & Ônix',
-  brand_dark: '#14110F',
-  brand_mid: '#2E2218',
-  brand_primary: '#C59B5F',
-  brand_accent: '#9A723A',
-  bg_color: '#FBF7F0',
+  preset_id: 'gendlez-ameixa-ouro',
+  name: 'Gendlez Ouro & Ameixa',
+  brand_dark: '#2E1428',
+  brand_mid: '#5C2A35',
+  brand_primary: '#B87A56',
+  brand_accent: '#8E5238',
+  bg_color: '#FAF4EC',
   surface_color: '#FFFFFF',
-  border_color: '#E8DAC6',
-  text_color: '#1C1814',
+  border_color: '#E8D8CA',
+  text_color: '#24141D',
 };
 
 export const THEME_PRESETS: ThemePalette[] = [

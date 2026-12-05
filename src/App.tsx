@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Calendar, CalendarCheck, CreditCard, LogOut, MessageCircle, ScrollText, ShoppingBag, Sparkles, User as UserIcon } from 'lucide-react';
-import { AdminPanel, ProfileAvatarPicker } from './components/AdminPanel';
-import { AppointmentsList } from './components/AppointmentsList';
-import { BookingHome, normalizeBrWhatsApp } from './components/BookingHome';
-import { EvaluationActionModal } from './components/EvaluationActionModal';
-import { EventsPage } from './components/EventsPage';
-import { AutoInstallModal, showAppNotification } from './components/InstallPrompt';
-import { LoginScreen } from './components/LoginScreen';
-import { LogsPage } from './components/LogsPage';
-import { PaymentsPage } from './components/PaymentsPage';
-import { ProcedurePhotosModal } from './components/ProcedurePhotosModal';
-import { ProductsPage } from './components/ProductsPage';
-import { SuperAdminPanel } from './components/SuperAdminPanel';
-import { backend } from './lib/backend';
-import { supabase } from './lib/supabase';
-import { applyThemePalette, loadCachedTheme } from './lib/theme';
+import { AdminPanel, ProfileAvatarPicker } from './features/admin/AdminPanel';
+import { AppointmentsList } from './features/appointments/AppointmentsList';
+import { EvaluationActionModal } from './features/appointments/EvaluationActionModal';
+import { ProcedurePhotosModal } from './features/appointments/ProcedurePhotosModal';
+import { LoginScreen } from './features/auth/LoginScreen';
+import { BookingHome, normalizeBrWhatsApp } from './features/booking/BookingHome';
+import { EventsPage } from './features/events/EventsPage';
+import { PaymentsPage } from './features/payments/PaymentsPage';
+import { ProductsPage } from './features/products/ProductsPage';
+import { LogsPage } from './features/super-admin/LogsPage';
+import { SuperAdminPanel } from './features/super-admin/SuperAdminPanel';
+import { backend } from './infrastructure/backend';
+import { supabase } from './infrastructure/supabaseClient';
+import { applyThemePalette, loadCachedTheme } from './infrastructure/themeEngine';
+import { AutoInstallModal, showAppNotification } from './shared/components/InstallPrompt';
+import { SplashVideo } from './shared/components/SplashVideo';
 import {
   isAdminRole,
   isSuperAdminRole,
@@ -27,7 +28,7 @@ import {
   type StaffMember,
   type StudioEvent,
   type User,
-} from './types';
+} from './domain/types';
 
 type ActiveTab = 'home' | 'appointments' | 'products' | 'payments' | 'events' | 'logs' | 'profile';
 
@@ -143,7 +144,7 @@ export default function App() {
     return (
       <div className="login-wrap items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3">
-          <img src="/logo-app-v7.png" alt="Studio Beleza" className="h-24 w-24 object-contain animate-pulse drop-shadow-xl" />
+          <img src="/logo-gendlez-v1.png" alt="Gendlez" className="h-24 w-24 object-contain animate-pulse drop-shadow-xl" />
           <p className="text-xs font-semibold text-[#5B4D40]">Carregando seu espaço...</p>
         </div>
       </div>
@@ -153,6 +154,7 @@ export default function App() {
   if (!user) {
     return (
       <>
+        <SplashVideo />
         <LoginScreen
           clinicName={clinic.name}
           onAuthenticated={(loggedUser) => {
@@ -197,6 +199,7 @@ export default function App() {
 
   return (
     <>
+      <SplashVideo />
       <div className="app-shell">
         {/* Header dinâmico com o Nome Fantasia da empresa e título da página ativa */}
         <header className="ntwm-header">

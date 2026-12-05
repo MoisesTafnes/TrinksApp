@@ -10,7 +10,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { backend } from '../lib/backend';
+import { backend } from '../../infrastructure/backend';
 import {
   calcDepositCents,
   formatDateBR,
@@ -21,9 +21,9 @@ import {
   type Service,
   type TimeSlot,
   type User,
-} from '../types';
-import { WhatsAppSymbolSvg } from './AdminPanel';
-import { InstallBanner } from './InstallPrompt';
+} from '../../domain/types';
+import { WhatsAppSymbolSvg } from '../admin/AdminPanel';
+import { InstallBanner } from '../../shared/components/InstallPrompt';
 
 interface BookingHomeProps {
   user: User;
@@ -573,7 +573,7 @@ export function BookingHome({
       {/* Rodapé da Agenda: Logo da empresa + Nome do responsável */}
       <footer className="pt-4 pb-2 flex flex-col items-center text-center gap-1.5 opacity-85">
         <img
-          src={clinic.logo_url || '/logo-app-v7.png'}
+          src={clinic.logo_url || '/logo-gendlez-v1.png'}
           alt={clinic.name}
           className="h-12 w-12 rounded-2xl object-contain drop-shadow-sm"
         />

@@ -1,4 +1,4 @@
-import type { ThemePalette } from './lib/theme';
+import type { ThemePalette } from '../infrastructure/themeEngine';
 
 export type UserRole = 'super_admin' | 'admin' | 'staff' | 'client';
 

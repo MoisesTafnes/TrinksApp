@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, ScrollText, Search } from 'lucide-react';
-import { backend } from '../lib/backend';
-import { getRoleDisplayLabel, type AuditLog, type UserRole } from '../types';
+import { backend } from '../../infrastructure/backend';
+import { getRoleDisplayLabel, type AuditLog, type UserRole } from '../../domain/types';
 
 export function LogsPage() {
   const [logs, setLogs] = useState<AuditLog[]>([]);

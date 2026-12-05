@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Camera, CheckCircle2, Lock, Trash2, Upload, X } from 'lucide-react';
-import { backend } from '../lib/backend';
-import type { Appointment, AppointmentPhoto, User } from '../types';
+import { backend } from '../../infrastructure/backend';
+import type { Appointment, AppointmentPhoto, User } from '../../domain/types';
 
 interface ProcedurePhotosModalProps {
   user: User;

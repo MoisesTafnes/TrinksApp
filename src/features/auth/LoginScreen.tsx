@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Download, X } from 'lucide-react';
-import { backend } from '../lib/backend';
-import type { User } from '../types';
-import { usePwaInstall } from './InstallPrompt';
+import { backend } from '../../infrastructure/backend';
+import type { User } from '../../domain/types';
+import { usePwaInstall } from '../../shared/components/InstallPrompt';
 
 interface LoginScreenProps {
   clinicName: string;
@@ -43,9 +43,10 @@ export function LoginScreen({ clinicName, onAuthenticated: _onAuthenticated, onO
     }
   };
 
-  const brandEyebrow = clinicName.startsWith('WB —')
-    ? 'STUDIO BELEZA · WALKIANE BUÀRQUE'
-    : clinicName.toUpperCase();
+  const brandEyebrow =
+    clinicName.trim().toLowerCase() === 'gendlez'
+      ? 'AGENDAMENTOS & GESTÃO INTELIGENTE'
+      : clinicName.toUpperCase();
 
   return (
     <div className="login-wrap px-6 py-6">
@@ -97,23 +98,18 @@ export function LoginScreen({ clinicName, onAuthenticated: _onAuthenticated, onO
 
       {/* Centro Editorial + Card Flutuante */}
       <div className="relative z-10 flex flex-col items-center text-center my-auto py-4">
-        {/* Ícone exato do aplicativo sem cortes */}
-        <div className="relative inline-flex items-center justify-center">
+        {/* Ícone e Wordmark oficial da Gendlez */}
+        <div className="relative flex flex-col items-center justify-center gap-2">
           <img
-            src="/logo-app-v7.png"
+            src="/logo-gendlez-v1.png"
             alt={clinicName}
-            className="h-[108px] w-[108px] object-contain drop-shadow-[0_12px_26px_rgba(20,17,15,0.22)]"
+            className="h-[96px] w-[96px] object-contain drop-shadow-[0_12px_26px_rgba(46,20,40,0.22)]"
           />
-          <svg
-            viewBox="0 0 16 16"
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1 right-1 h-3.5 w-3.5 text-white drop-shadow"
-          >
-            <path
-              fill="currentColor"
-              d="M8 0L9.6 6.4L16 8L9.6 9.6L8 16L6.4 9.6L0 8L6.4 6.4L8 0Z"
-            />
-          </svg>
+          <img
+            src="/wordmark-gendlez-v1.png"
+            alt="Gendlez"
+            className="h-9 object-contain"
+          />
         </div>
 
         {/* Eyebrow */}

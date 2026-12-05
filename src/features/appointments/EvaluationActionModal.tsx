@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarPlus, Zap, X } from 'lucide-react';
-import { backend } from '../lib/backend';
-import { formatMoney, type Appointment, type Service, type TimeSlot, type User } from '../types';
+import { backend } from '../../infrastructure/backend';
+import { formatMoney, type Appointment, type Service, type TimeSlot, type User } from '../../domain/types';
 
 interface EvaluationActionModalProps {
   user: User;
