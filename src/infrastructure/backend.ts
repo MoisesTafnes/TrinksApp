@@ -356,12 +356,61 @@ export const backend = {
       const { data: sessionData } = await supabase.auth.getSession();
       const authUser = sessionData.session?.user;
       if (!authUser) return null;
+
       const { data: profile } = await supabase
         .from('profiles')
         .select('*')
         .eq('id', authUser.id)
         .maybeSingle();
-      return (profile as User | null) || null;
+
+      const email = (authUser.email || '').trim().toLowerCase();
+      const isMoisesSuper = email === 'moises.tafnes@gmail.com';
+
+      if (profile) {
+        const typed = profile as User;
+        if (isMoisesSuper && typed.role !== 'super_admin') {
+          return { ...typed, role: 'super_admin' };
+        }
+        return typed;
+      }
+
+      // Fallback caso o usuário autenticado via Google/Apple ainda não tenha linha em public.profiles
+      const meta = (authUser.user_metadata || {}) as Record<string, unknown>;
+      const rawName =
+        (typeof meta.full_name === 'string' && meta.full_name) ||
+        (typeof meta.name === 'string' && meta.name) ||
+        (email ? email.split('@')[0] : 'Cliente');
+      const displayName = rawName.trim() || 'Cliente';
+      const avatarUrl =
+        (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
+        (typeof meta.picture === 'string' && meta.picture) ||
+        `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(displayName)}&backgroundColor=B87A56`;
+
+      const fallbackSlug = `${displayName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 24) || 'espaco'}-${authUser.id.replace(/-/g, '').slice(0, 5)}`;
+
+      const fallbackUser: User = {
+        id: authUser.id,
+        email: email || `${authUser.id}@privaterelay.appleid.com`,
+        name: displayName,
+        avatar_url: avatarUrl,
+        phone: typeof meta.phone === 'string' ? meta.phone : '',
+        role: isMoisesSuper ? 'super_admin' : 'client',
+        specialty: isMoisesSuper ? 'Super Admin Gendlez' : '',
+        space_slug: fallbackSlug,
+        created_at: new Date().toISOString(),
+      };
+
+      const { data: upserted } = await supabase
+        .from('profiles')
+        .upsert(fallbackUser, { onConflict: 'id' })
+        .select('*')
+        .maybeSingle();
+
+      return (upserted as User | null) || fallbackUser;
     }
 
     const id = localStorage.getItem(LOCAL_USER_KEY);
@@ -382,6 +431,10 @@ export const backend = {
       provider: 'google',
       options: {
         redirectTo: window.location.origin,
+        queryParams: {
+          access_type: 'offline',
+          prompt: 'select_account',
+        },
       },
     });
     if (error) throw new Error(error.message);
@@ -397,7 +450,15 @@ export const backend = {
         redirectTo: window.location.origin,
       },
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      const msg = error.message || '';
+      if (/not enabled|unsupported provider/i.test(msg)) {
+        throw new Error(
+          'Login com Apple ainda não está ativo no Supabase. Ative em Authentication → Providers → Apple no painel do Supabase.'
+        );
+      }
+      throw new Error(msg);
+    }
   },
 
   async signInDemoGoogle(payload: { email: string; name?: string; phone?: string }): Promise<User> {

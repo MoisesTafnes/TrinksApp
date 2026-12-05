@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, ShieldCheck, X } from 'lucide-react';
 import { backend } from '../../infrastructure/backend';
 import type { User } from '../../domain/types';
@@ -15,6 +15,24 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
   const { isInstalled, canNativePrompt, promptNativeInstall } = usePwaInstall();
   const [loadingProvider, setLoadingProvider] = useState<'google' | 'apple' | null>(null);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const oauthError =
+        searchParams.get('error_description') ||
+        hashParams.get('error_description') ||
+        searchParams.get('error') ||
+        hashParams.get('error');
+      if (oauthError) {
+        setError(decodeURIComponent(oauthError.replace(/\+/g, ' ')));
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
   const [legalModal, setLegalModal] = useState<'short' | 'full' | null>(null);
   const [consentSaved, setConsentSaved] = useState<boolean>(() => {
     try {

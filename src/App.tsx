@@ -15,7 +15,6 @@ import { backend } from './infrastructure/backend';
 import { supabase } from './infrastructure/supabaseClient';
 import { applyThemePalette, loadCachedTheme } from './infrastructure/themeEngine';
 import { AutoInstallModal, showAppNotification } from './shared/components/InstallPrompt';
-import { SplashVideo } from './shared/components/SplashVideo';
 import {
   isAdminRole,
   isSuperAdminRole,
@@ -107,9 +106,12 @@ export default function App() {
     );
 
     if (supabase) {
-      const { data: listener } = supabase.auth.onAuthStateChange(async () => {
+      const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
         const currentUser = await backend.getCurrentUser().catch(() => null);
         setUser(currentUser);
+        if (session && (window.location.search.includes('code=') || window.location.hash.includes('access_token='))) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
       });
       return () => listener.subscription.unsubscribe();
     }
@@ -154,7 +156,6 @@ export default function App() {
   if (!user) {
     return (
       <>
-        <SplashVideo />
         <LoginScreen
           clinicName={clinic.name}
           onAuthenticated={(loggedUser) => {
@@ -199,7 +200,6 @@ export default function App() {
 
   return (
     <>
-      <SplashVideo />
       <div className="app-shell">
         {/* Header dinâmico com o Nome Fantasia da empresa e título da página ativa */}
         <header className="ntwm-header">

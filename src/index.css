@@ -222,13 +222,3 @@ body {
   background: var(--brand-soft);
   border: 1px solid var(--brand-soft-border);
 }
-
-.splash-native-video::-webkit-media-controls,
-.splash-native-video::-webkit-media-controls-panel,
-.splash-native-video::-webkit-media-controls-play-button,
-.splash-native-video::-webkit-media-controls-start-playback-button {
-  display: none !important;
-  -webkit-appearance: none;
-  opacity: 0 !important;
-  pointer-events: none;
-}
