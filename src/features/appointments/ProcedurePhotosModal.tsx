@@ -19,6 +19,7 @@ export function ProcedurePhotosModal({
   const [appt, setAppt] = useState<Appointment>(appointment);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [completing, setCompleting] = useState(false);
+  const [socialConsent, setSocialConsent] = useState(false);
   const [error, setError] = useState('');
 
   const beforePhotos = appt.photos.filter((p) => p.phase === 'before');
@@ -210,6 +211,32 @@ export function ProcedurePhotosModal({
             {error}
           </div>
         )}
+
+        <label className="mt-4 flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={socialConsent}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              setSocialConsent(checked);
+              if (checked) {
+                backend
+                  .logAction(user, {
+                    action: 'consent.image_social',
+                    entity_type: 'appointment',
+                    entity_id: appt.id,
+                    summary: `Consentimento expresso de uso de imagem em redes sociais registrado para ${appt.client_name} (Agendamento #${appt.id})`,
+                  })
+                  .catch(() => undefined);
+              }
+            }}
+            className="mt-0.5 h-4 w-4 rounded accent-[#2E1428]"
+          />
+          <span>
+            <strong>Consentimento de Uso de Imagem (LGPD):</strong> Cliente autorizou expressamente a divulgação das
+            fotos de antes/depois nas redes sociais do estabelecimento.
+          </span>
+        </label>
 
         <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <div className="text-xs font-semibold text-slate-600">
