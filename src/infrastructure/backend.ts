@@ -8,6 +8,8 @@ import {
   type AbandonedSession,
   type Appointment,
   type AppointmentPhoto,
+  type AsaasInvoice,
+  type AsaasInvoiceStatus,
   type AuditLog,
   type Category,
   type ClinicSettings,
@@ -530,9 +532,34 @@ export const backend = {
         .update(updates)
         .eq('id', userId)
         .select('*')
-        .single();
+        .maybeSingle();
       if (error) throw new Error(error.message);
-      return data as User;
+
+      let saved = data as User | null;
+      if (!saved) {
+        const current = await this.getCurrentUser().catch(() => null);
+        if (!current) {
+          throw new Error('Perfil não encontrado ou sem permissão para atualizar.');
+        }
+        const merged: User = { ...current, ...updates };
+        const upsertRes = await supabase
+          .from('profiles')
+          .upsert(merged, { onConflict: 'id' })
+          .select('*')
+          .maybeSingle();
+        if (upsertRes.error) throw new Error(upsertRes.error.message);
+        saved = (upsertRes.data as User | null) || merged;
+      }
+
+      await this.logAction(saved, {
+        action: updates.avatar_url ? 'profile.avatar_updated' : 'profile.updated',
+        entity_type: 'profile',
+        entity_id: userId,
+        summary: updates.avatar_url
+          ? `${saved.name} alterou a foto de perfil`
+          : `${saved.name} atualizou os dados do perfil (${Object.keys(updates).join(', ')})`,
+      });
+      return saved;
     }
 
     const store = getLocalStore();
@@ -542,6 +569,14 @@ export const backend = {
     if (updates.phone !== undefined) user.phone = updates.phone;
     if (updates.avatar_url !== undefined) user.avatar_url = updates.avatar_url;
     saveLocalStore(store);
+    await this.logAction(user, {
+      action: updates.avatar_url ? 'profile.avatar_updated' : 'profile.updated',
+      entity_type: 'profile',
+      entity_id: userId,
+      summary: updates.avatar_url
+        ? `${user.name} alterou a foto de perfil`
+        : `${user.name} atualizou os dados do perfil (${Object.keys(updates).join(', ')})`,
+    });
     return user;
   },
 
@@ -592,7 +627,7 @@ export const backend = {
         .update(payload)
         .eq('id', 1)
         .select('*')
-        .single();
+        .maybeSingle();
       if (error && 'logo_url' in payload && /logo_url/i.test(error.message)) {
         const { logo_url: _omitted, ...withoutLogo } = payload;
         const retry = await supabase
@@ -600,11 +635,29 @@ export const backend = {
           .update(withoutLogo)
           .eq('id', 1)
           .select('*')
-          .single();
+          .maybeSingle();
         if (retry.error) throw new Error(retry.error.message);
+        if (!retry.data) {
+          throw new Error('Permissão insuficiente para atualizar o fornecedor. Execute a migration_v10.sql no Supabase.');
+        }
+        await this.logAction(null, {
+          action: 'clinic.updated',
+          entity_type: 'clinic',
+          entity_id: 1,
+          summary: `Configurações do fornecedor atualizadas (${Object.keys(withoutLogo).join(', ')})`,
+        });
         return retry.data as ClinicSettings;
       }
       if (error) throw new Error(error.message);
+      if (!data) {
+        throw new Error('Permissão insuficiente para atualizar o fornecedor. Execute a migration_v10.sql no Supabase.');
+      }
+      await this.logAction(null, {
+        action: 'clinic.updated',
+        entity_type: 'clinic',
+        entity_id: 1,
+        summary: `Configurações do fornecedor atualizadas (${Object.keys(payload).join(', ')})`,
+      });
       return data as ClinicSettings;
     }
     const store = getLocalStore();
@@ -1373,6 +1426,23 @@ export const backend = {
         },
       ]);
 
+      await this.logAction(user, {
+        action: creditOrigin ? 'appointment.rescheduled' : 'appointment.created',
+        entity_type: 'appointment',
+        entity_id: created.id,
+        summary: creditOrigin
+          ? `${user.name} remarcou ${service.name} no fornecedor ${clinic.name} para ${payload.date} às ${payload.startTime}`
+          : `${user.name} agendou ${service.name} no fornecedor ${clinic.name} para ${payload.date} às ${payload.startTime}`,
+        metadata: {
+          client_name: user.name,
+          provider_name: clinic.name,
+          service_name: service.name,
+          staff_name: staffMember.name,
+          date: payload.date,
+          start_time: payload.startTime,
+        },
+      });
+
       const list = await this.getAppointments(user);
       return list.find((a) => a.id === created.id)!;
     }
@@ -1452,6 +1522,22 @@ export const backend = {
     );
 
     saveLocalStore(store);
+    await this.logAction(user, {
+      action: creditOrigin ? 'appointment.rescheduled' : 'appointment.created',
+      entity_type: 'appointment',
+      entity_id: apptId,
+      summary: creditOrigin
+        ? `${user.name} remarcou ${service.name} no fornecedor ${clinic.name} para ${payload.date} às ${payload.startTime}`
+        : `${user.name} agendou ${service.name} no fornecedor ${clinic.name} para ${payload.date} às ${payload.startTime}`,
+      metadata: {
+        client_name: user.name,
+        provider_name: clinic.name,
+        service_name: service.name,
+        staff_name: staffMember.name,
+        date: payload.date,
+        start_time: payload.startTime,
+      },
+    });
     const list = await this.getAppointments(user);
     return list.find((a) => a.id === apptId)!;
   },
@@ -1643,6 +1729,18 @@ export const backend = {
           },
         ]);
       }
+
+      await this.logAction(user, {
+        action: payload.mode === 'reschedule' ? 'appointment.rescheduled' : 'appointment.created',
+        entity_type: 'appointment',
+        entity_id: created.id,
+        summary: `${evaluation.client_name} (${payload.mode === 'reschedule' ? 'remarcado pós-avaliação' : 'atendido na hora'}) em ${service.name} no fornecedor ${clinic.name}`,
+        metadata: {
+          client_name: evaluation.client_name,
+          provider_name: clinic.name,
+          service_name: service.name,
+        },
+      });
 
       const list = await this.getAppointments(user);
       return list.find((a) => a.id === created.id)!;
@@ -2787,5 +2885,152 @@ export const backend = {
     order.payment_status = paymentStatus;
     if (paymentMethod) order.payment_method = paymentMethod;
     saveLocalStore(store);
+  },
+
+  // ---------------- SUPER ADMIN & ASAAS RENTABILIDADE ----------------
+  async getAsaasInvoices(): Promise<AsaasInvoice[]> {
+    const localKey = 'gendlez_asaas_invoices_v1';
+    const readLocal = (): AsaasInvoice[] => {
+      try {
+        const raw = localStorage.getItem(localKey);
+        return raw ? (JSON.parse(raw) as AsaasInvoice[]) : [];
+      } catch {
+        return [];
+      }
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('asaas_invoices')
+          .select('*')
+          .order('due_date', { ascending: false });
+        if (!error && data) {
+          return data as AsaasInvoice[];
+        }
+      } catch {
+        // Fallback local se migration_v10.sql ainda não foi executada
+      }
+    }
+    return readLocal();
+  },
+
+  async generateAsaasInvoicesForMonth(payload: {
+    referenceMonth: string;
+    dueDate: string;
+    amountCents: number;
+    providers: User[];
+  }): Promise<AsaasInvoice[]> {
+    const existing = await this.getAsaasInvoices();
+    const existingKeys = new Set(existing.map((i) => `${i.provider_email.toLowerCase()}__${i.reference_month}`));
+    const created: AsaasInvoice[] = [];
+
+    const targets = payload.providers.filter(
+      (p) => (p.role === 'admin' || p.role === 'super_admin') && !existingKeys.has(`${p.email.toLowerCase()}__${payload.referenceMonth}`)
+    );
+
+    for (const provider of targets) {
+      const randSuffix = Math.random().toString(36).slice(2, 8).toUpperCase();
+      const asaasId = `pay_gendlez_${payload.referenceMonth.replace('-', '')}_${randSuffix}`;
+      const rowPayload = {
+        provider_id: provider.id,
+        provider_name: provider.name,
+        provider_email: provider.email,
+        asaas_payment_id: asaasId,
+        reference_month: payload.referenceMonth,
+        amount_cents: payload.amountCents,
+        due_date: payload.dueDate,
+        status: 'pending' as AsaasInvoiceStatus,
+        boleto_url: `https://www.asaas.com/b/pdf/${asaasId}`,
+        digitable_line: `34191.79001 01043.510047 91020.150008 8 ${Math.floor(10000000000000 + Math.random() * 89999999999999)}`,
+        paid_at: null,
+      };
+
+      if (isSupabaseConfigured && supabase) {
+        try {
+          const { data, error } = await supabase
+            .from('asaas_invoices')
+            .insert(rowPayload)
+            .select('*')
+            .maybeSingle();
+          if (!error && data) {
+            created.push(data as AsaasInvoice);
+            continue;
+          }
+        } catch {
+          // fallback local
+        }
+      }
+
+      const localKey = 'gendlez_asaas_invoices_v1';
+      const localList: AsaasInvoice[] = (() => {
+        try {
+          return JSON.parse(localStorage.getItem(localKey) || '[]') as AsaasInvoice[];
+        } catch {
+          return [];
+        }
+      })();
+      const item: AsaasInvoice = {
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        ...rowPayload,
+        created_at: new Date().toISOString(),
+      };
+      localList.unshift(item);
+      localStorage.setItem(localKey, JSON.stringify(localList));
+      created.push(item);
+    }
+
+    if (created.length > 0) {
+      await this.logAction(null, {
+        action: 'asaas.invoices_generated',
+        entity_type: 'asaas_invoice',
+        entity_id: payload.referenceMonth,
+        summary: `Gerados ${created.length} boleto(s) Asaas para ${payload.referenceMonth} (vencimento ${payload.dueDate})`,
+      });
+    }
+
+    return created;
+  },
+
+  async updateAsaasInvoiceStatus(invoiceId: number, status: AsaasInvoiceStatus): Promise<void> {
+    const paidAt = status === 'paid' ? new Date().toISOString() : null;
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { error } = await supabase
+          .from('asaas_invoices')
+          .update({ status, paid_at: paidAt })
+          .eq('id', invoiceId);
+        if (!error) {
+          await this.logAction(null, {
+            action: 'asaas.invoice_status_updated',
+            entity_type: 'asaas_invoice',
+            entity_id: invoiceId,
+            summary: `Boleto Asaas #${invoiceId} atualizado para ${status === 'paid' ? 'Pago' : status}`,
+          });
+          return;
+        }
+      } catch {
+        // fallback local
+      }
+    }
+
+    const localKey = 'gendlez_asaas_invoices_v1';
+    try {
+      const list = JSON.parse(localStorage.getItem(localKey) || '[]') as AsaasInvoice[];
+      const target = list.find((i) => i.id === invoiceId);
+      if (target) {
+        target.status = status;
+        target.paid_at = paidAt;
+        localStorage.setItem(localKey, JSON.stringify(list));
+        await this.logAction(null, {
+          action: 'asaas.invoice_status_updated',
+          entity_type: 'asaas_invoice',
+          entity_id: invoiceId,
+          summary: `Boleto Asaas #${invoiceId} (${target.provider_name}) atualizado para ${status === 'paid' ? 'Pago' : status}`,
+        });
+      }
+    } catch {
+      // ignore
+    }
   },
 };

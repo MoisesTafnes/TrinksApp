@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, CalendarCheck, CreditCard, LogOut, MessageCircle, ScrollText, ShoppingBag, Sparkles, User as UserIcon } from 'lucide-react';
+import {
+  BarChart3,
+  Building2,
+  Calendar,
+  CalendarCheck,
+  CreditCard,
+  FlaskConical,
+  LogOut,
+  MessageCircle,
+  ScrollText,
+  ShoppingBag,
+  Sparkles,
+  TrendingUp,
+  User as UserIcon,
+} from 'lucide-react';
 import { AdminPanel, ProfileAvatarPicker } from './features/admin/AdminPanel';
 import { AppointmentsList } from './features/appointments/AppointmentsList';
 import { EvaluationActionModal } from './features/appointments/EvaluationActionModal';
@@ -10,6 +24,8 @@ import { EventsPage } from './features/events/EventsPage';
 import { PaymentsPage } from './features/payments/PaymentsPage';
 import { ProductsPage } from './features/products/ProductsPage';
 import { LogsPage } from './features/super-admin/LogsPage';
+import { MonthlyRevenuePage } from './features/super-admin/MonthlyRevenuePage';
+import { SuperAdminDashboard } from './features/super-admin/SuperAdminDashboard';
 import { SuperAdminPanel } from './features/super-admin/SuperAdminPanel';
 import { backend } from './infrastructure/backend';
 import { supabase } from './infrastructure/supabaseClient';
@@ -52,7 +68,10 @@ export default function App() {
   const [phoneInput, setPhoneInput] = useState('');
   const [savingPhone, setSavingPhone] = useState(false);
   const [phoneFeedback, setPhoneFeedback] = useState('');
-  const [profileMode, setProfileMode] = useState<'super' | 'studio'>('super');
+  const [profileMode, setProfileMode] = useState<'super' | 'studio' | 'sandbox'>('super');
+  const [sandboxRole, setSandboxRole] = useState<'admin' | 'client' | null>(null);
+  const [providers, setProviders] = useState<User[]>([]);
+  const [selectedProviderId, setSelectedProviderId] = useState<string>('');
 
   useEffect(() => {
     applyThemePalette(loadCachedTheme());
@@ -106,9 +125,19 @@ export default function App() {
     );
 
     if (supabase) {
-      const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      let lastLoggedSessionUserId = '';
+      const { data: listener } = supabase.auth.onAuthStateChange(async (event, session) => {
         const currentUser = await backend.getCurrentUser().catch(() => null);
         setUser(currentUser);
+        if (event === 'SIGNED_IN' && currentUser && lastLoggedSessionUserId !== currentUser.id) {
+          lastLoggedSessionUserId = currentUser.id;
+          backend.logAction(currentUser, {
+            action: 'auth.login',
+            entity_type: 'auth',
+            entity_id: currentUser.id,
+            summary: `${currentUser.name} (${currentUser.role}) entrou no sistema`,
+          });
+        }
         if (session && (window.location.search.includes('code=') || window.location.hash.includes('access_token='))) {
           window.history.replaceState({}, document.title, window.location.pathname);
         }
@@ -120,11 +149,22 @@ export default function App() {
   useEffect(() => {
     loadAppointments(user);
     if (user?.phone) setPhoneInput(user.phone);
+    if (user && isSuperAdminRole(user.role)) {
+      backend
+        .getAllProfiles()
+        .then((all) => {
+          const list = all.filter((p) => p.role === 'admin' || p.role === 'super_admin');
+          setProviders(list);
+          setSelectedProviderId((prev) => prev || list[0]?.id || user.id);
+        })
+        .catch(() => undefined);
+    }
   }, [user?.id, loadAppointments]);
 
   const handleLogout = async () => {
     await backend.signOut();
     setUser(null);
+    setSandboxRole(null);
     setActiveTab('home');
   };
 
@@ -173,24 +213,43 @@ export default function App() {
     );
   }
 
-  const appointmentsLabel = user.role === 'client' ? 'Agendas' : 'Agendados';
+  const effectiveUser: User =
+    sandboxRole && isSuperAdminRole(user.role) ? { ...user, role: sandboxRole } : user;
+  const isSuperView = isSuperAdminRole(effectiveUser.role);
+  const appointmentsLabel = isSuperView
+    ? 'Rentabilidade'
+    : effectiveUser.role === 'client'
+      ? 'Agendas'
+      : 'Agendados';
 
   const navItems: Array<{ id: ActiveTab; label: string; icon: typeof Calendar }> = [
-    { id: 'home', label: 'Agenda', icon: Calendar },
-    { id: 'appointments', label: appointmentsLabel, icon: CalendarCheck },
+    {
+      id: 'home',
+      label: isSuperView ? 'Visão Geral' : 'Agenda',
+      icon: isSuperView ? BarChart3 : Calendar,
+    },
+    {
+      id: 'appointments',
+      label: appointmentsLabel,
+      icon: isSuperView ? TrendingUp : CalendarCheck,
+    },
     { id: 'products', label: 'Produtos', icon: ShoppingBag },
     { id: 'payments', label: 'Pagamentos', icon: CreditCard },
     { id: 'events', label: 'Eventos', icon: Sparkles },
-    ...(isSuperAdminRole(user.role) ? [{ id: 'logs' as ActiveTab, label: 'Logs', icon: ScrollText }] : []),
+    ...(isSuperView ? [{ id: 'logs' as ActiveTab, label: 'Logs', icon: ScrollText }] : []),
     { id: 'profile', label: 'Perfil', icon: UserIcon },
   ];
 
   const headerMeta: Record<ActiveTab, { eyebrow: string; title: string }> = {
-    home: { eyebrow: 'AGENDAMENTO', title: 'Escolha seu tratamento' },
-    appointments: {
-      eyebrow: user.role === 'client' ? 'MINHA AGENDA' : 'PAINEL',
-      title: user.role === 'client' ? 'Minhas Agendas' : 'Agendamentos',
-    },
+    home: isSuperView
+      ? { eyebrow: 'SUPER ADMIN', title: 'Visão Geral & Logs' }
+      : { eyebrow: 'AGENDAMENTO', title: 'Escolha seu tratamento' },
+    appointments: isSuperView
+      ? { eyebrow: 'FINANCEIRO ASAAS', title: 'Rentabilidade Mensal' }
+      : {
+          eyebrow: effectiveUser.role === 'client' ? 'MINHA AGENDA' : 'PAINEL',
+          title: effectiveUser.role === 'client' ? 'Minhas Agendas' : 'Agendamentos',
+        },
     products: { eyebrow: 'LOJA', title: 'Produtos' },
     payments: { eyebrow: 'FINANCEIRO', title: 'Pagamentos' },
     events: { eyebrow: 'STUDIO', title: 'Eventos' },
@@ -201,6 +260,37 @@ export default function App() {
   return (
     <>
       <div className="app-shell">
+        {sandboxRole && isSuperAdminRole(user.role) && (
+          <div className="bg-amber-950 text-amber-50 px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-bold">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <FlaskConical className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+              <span className="truncate">
+                SANDBOX: {sandboxRole === 'admin' ? 'Fornecedor' : 'Cliente'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSandboxRole(sandboxRole === 'admin' ? 'client' : 'admin')}
+                className="rounded-lg bg-white/15 px-2 py-1 text-[10px] hover:bg-white/25"
+              >
+                Trocar p/ {sandboxRole === 'admin' ? 'Cliente' : 'Fornecedor'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSandboxRole(null);
+                  setProfileMode('super');
+                  setActiveTab('home');
+                }}
+                className="rounded-lg bg-amber-400 text-amber-950 px-2 py-1 text-[10px] font-extrabold"
+              >
+                Sair Sandbox
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Header dinâmico com o Nome Fantasia da empresa e título da página ativa */}
         <header className="ntwm-header">
           <div className="text-center">
@@ -214,7 +304,7 @@ export default function App() {
         </header>
 
         <main className="flex-1 px-4 py-4 space-y-4">
-          {user.role === 'client' && !user.phone && (
+          {effectiveUser.role === 'client' && !effectiveUser.phone && (
             <form
               onSubmit={handleSavePhone}
               className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 space-y-2"
@@ -242,40 +332,46 @@ export default function App() {
             </form>
           )}
 
-          {activeTab === 'home' && (
-            <BookingHome
-              user={user}
-              clinic={clinic}
-              categories={categories}
-              services={services}
-              onBookingCreated={async () => {
-                await loadAppointments(user);
-                showAppNotification(
-                  clinic.name,
-                  'Agendamento registrado! Você receberá confirmação e lembrete no WhatsApp.'
-                );
-              }}
-              onUserUpdated={(updated) => setUser(updated)}
-              onOpenInstallModal={() => setForceInstallModal(true)}
-            />
-          )}
+          {activeTab === 'home' &&
+            (isSuperView ? (
+              <SuperAdminDashboard appointments={appointments} clinicName={clinic.name} />
+            ) : (
+              <BookingHome
+                user={effectiveUser}
+                clinic={clinic}
+                categories={categories}
+                services={services}
+                onBookingCreated={async () => {
+                  await loadAppointments(user);
+                  showAppNotification(
+                    clinic.name,
+                    'Agendamento registrado! Você receberá confirmação e lembrete no WhatsApp.'
+                  );
+                }}
+                onUserUpdated={(updated) => setUser(updated)}
+                onOpenInstallModal={() => setForceInstallModal(true)}
+              />
+            ))}
 
-          {activeTab === 'appointments' && (
-            <AppointmentsList
-              user={user}
-              clinicName={clinic.name}
-              clinicWhatsapp={clinic.provider_whatsapp}
-              services={services}
-              appointments={appointments}
-              onRefresh={() => loadAppointments(user)}
-              onOpenEvaluationAction={(appt) => setEvalModalAppt(appt)}
-              onOpenPhotos={(appt) => setPhotosModalAppt(appt)}
-            />
-          )}
+          {activeTab === 'appointments' &&
+            (isSuperView ? (
+              <MonthlyRevenuePage />
+            ) : (
+              <AppointmentsList
+                user={effectiveUser}
+                clinicName={clinic.name}
+                clinicWhatsapp={clinic.provider_whatsapp}
+                services={services}
+                appointments={appointments}
+                onRefresh={() => loadAppointments(user)}
+                onOpenEvaluationAction={(appt) => setEvalModalAppt(appt)}
+                onOpenPhotos={(appt) => setPhotosModalAppt(appt)}
+              />
+            ))}
 
           {activeTab === 'products' && (
             <ProductsPage
-              user={user}
+              user={effectiveUser}
               clinic={clinic}
               products={products}
               orders={productOrders}
@@ -288,7 +384,7 @@ export default function App() {
 
           {activeTab === 'payments' && (
             <PaymentsPage
-              user={user}
+              user={effectiveUser}
               clinicName={clinic.name}
               appointments={appointments}
               onRefresh={() => loadAppointments(user)}
@@ -297,26 +393,26 @@ export default function App() {
 
           {activeTab === 'events' && (
             <EventsPage
-              user={user}
+              user={effectiveUser}
               clinic={clinic}
               events={events}
               onRefresh={() => loadAppointments(user)}
             />
           )}
 
-          {activeTab === 'logs' && isSuperAdminRole(user.role) && <LogsPage />}
+          {activeTab === 'logs' && isSuperView && <LogsPage />}
 
           {activeTab === 'profile' &&
-            (isSuperAdminRole(user.role) ? (
+            (isSuperView ? (
               <div className="space-y-4">
                 <div
-                  className="grid grid-cols-2 rounded-2xl border p-1 shadow-xs"
+                  className="grid grid-cols-3 rounded-2xl border p-1 shadow-xs gap-1"
                   style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
                 >
                   <button
                     type="button"
                     onClick={() => setProfileMode('super')}
-                    className="rounded-xl py-2.5 text-xs font-extrabold transition"
+                    className="rounded-xl py-2.5 px-1 text-[11px] font-extrabold transition truncate"
                     style={
                       profileMode === 'super'
                         ? { backgroundColor: 'var(--brand-dark)', color: '#fff' }
@@ -328,14 +424,27 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setProfileMode('studio')}
-                    className="rounded-xl py-2.5 text-xs font-extrabold transition"
+                    className="rounded-xl py-2.5 px-1 text-[11px] font-extrabold transition truncate"
                     style={
                       profileMode === 'studio'
                         ? { backgroundColor: 'var(--brand-dark)', color: '#fff' }
                         : { color: 'var(--text)', opacity: 0.72 }
                     }
                   >
-                    Gestão do Studio
+                    Gestão de Fornecedores
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProfileMode('sandbox')}
+                    className="rounded-xl py-2.5 px-1 text-[11px] font-extrabold transition inline-flex items-center justify-center gap-1"
+                    style={
+                      profileMode === 'sandbox'
+                        ? { backgroundColor: 'var(--brand-dark)', color: '#fff' }
+                        : { color: 'var(--text)', opacity: 0.72 }
+                    }
+                  >
+                    <FlaskConical className="h-3.5 w-3.5" />
+                    Sandbox
                   </button>
                 </div>
 
@@ -351,22 +460,113 @@ export default function App() {
                       Sair da conta ({user.name})
                     </button>
                   </>
+                ) : profileMode === 'sandbox' ? (
+                  <section
+                    className="rounded-[24px] border p-5 space-y-4"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div
+                        className="h-10 w-10 rounded-2xl flex items-center justify-center text-white"
+                        style={{ backgroundColor: 'var(--brand-dark)' }}
+                      >
+                        <FlaskConical className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h2 className="text-sm font-extrabold">Modo Sandbox (Módulo de Testes)</h2>
+                        <p className="text-xs opacity-65">
+                          Simule a experiência real do fornecedor ou do cliente final sem sair da sua conta.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSandboxRole('admin');
+                          setActiveTab('home');
+                        }}
+                        className="w-full rounded-2xl border bg-white p-4 text-left hover:border-amber-700/40 transition space-y-1"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <p className="text-xs font-extrabold flex items-center gap-2">
+                          <Building2 className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
+                          Modo Teste do Fornecedor
+                        </p>
+                        <p className="text-[11px] opacity-65">
+                          Testa agendamentos recebidos, atendimento, produtos, pagamentos e configurações do fornecedor.
+                        </p>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSandboxRole('client');
+                          setActiveTab('home');
+                        }}
+                        className="w-full rounded-2xl border bg-white p-4 text-left hover:border-emerald-700/40 transition space-y-1"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <p className="text-xs font-extrabold flex items-center gap-2">
+                          <UserIcon className="h-4 w-4 text-emerald-600" />
+                          Modo Teste do Cliente
+                        </p>
+                        <p className="text-[11px] opacity-65">
+                          Testa a tela de escolha de tratamentos, agendamento, remarcação, compras e perfil do cliente.
+                        </p>
+                      </button>
+                    </div>
+                  </section>
                 ) : (
-                  <AdminPanel
-                    user={user}
-                    clinic={clinic}
-                    categories={categories}
-                    services={services}
-                    staff={staff}
-                    onRefreshAll={loadCatalog}
-                    onUserUpdated={(updated) => setUser(updated)}
-                    onLogout={handleLogout}
-                  />
+                  <div className="space-y-3">
+                    <div
+                      className="rounded-[20px] border p-3.5 space-y-2"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                    >
+                      <label className="block text-[11px] font-extrabold uppercase tracking-wider opacity-65">
+                        Selecionar Fornecedor
+                      </label>
+                      <select
+                        value={selectedProviderId}
+                        onChange={(e) => setSelectedProviderId(e.target.value)}
+                        className="w-full rounded-xl border bg-white px-3 py-2 text-xs font-bold"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        {providers.length === 0 ? (
+                          <option value={user.id}>{clinic.name}</option>
+                        ) : (
+                          providers.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} ({p.email}) — {p.role === 'super_admin' ? 'Matriz' : 'Fornecedor'}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <p className="text-[10.5px] opacity-60">
+                        Fornecedor selecionado:{' '}
+                        <strong>
+                          {providers.find((p) => p.id === selectedProviderId)?.name || clinic.name}
+                        </strong>
+                      </p>
+                    </div>
+
+                    <AdminPanel
+                      user={user}
+                      clinic={clinic}
+                      categories={categories}
+                      services={services}
+                      staff={staff}
+                      onRefreshAll={loadCatalog}
+                      onUserUpdated={(updated) => setUser(updated)}
+                      onLogout={handleLogout}
+                    />
+                  </div>
                 )}
               </div>
-            ) : isAdminRole(user.role) ? (
+            ) : isAdminRole(effectiveUser.role) ? (
               <AdminPanel
-                user={user}
+                user={effectiveUser}
                 clinic={clinic}
                 categories={categories}
                 services={services}

@@ -299,3 +299,21 @@ export function formatDateBR(dateStr: string): string {
   if (!y || !m || !d) return dateStr;
   return `${d}/${m}/${y}`;
 }
+
+export type AsaasInvoiceStatus = 'pending' | 'paid' | 'overdue' | 'cancelled';
+
+export interface AsaasInvoice {
+  id: number;
+  provider_id: string | null;
+  provider_name: string;
+  provider_email: string;
+  asaas_payment_id: string;
+  reference_month: string; // YYYY-MM
+  amount_cents: number;
+  due_date: string; // YYYY-MM-DD
+  status: AsaasInvoiceStatus;
+  boleto_url: string;
+  digitable_line: string;
+  paid_at: string | null;
+  created_at: string;
+}
