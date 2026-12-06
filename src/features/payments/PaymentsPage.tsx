@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, CheckCircle2, Copy, CreditCard, ExternalLink, FileText, QrCode, Receipt, RefreshCw, X } from 'lucide-react';
+import { Check, CheckCircle2, Copy, CreditCard, ExternalLink, QrCode, Receipt, RefreshCw, X } from 'lucide-react';
 import { asaasService } from '../../infrastructure/asaasService';
 import { backend } from '../../infrastructure/backend';
 import {
@@ -252,27 +252,24 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
                   <span className="text-sm font-extrabold">{formatMoney(inv.amount_cents)}</span>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  {inv.boleto_url ? (
+                {inv.digitable_line && (
+                  <div className="rounded-xl bg-slate-50 px-2.5 py-1.5 text-[10px] font-mono text-slate-600 flex items-center justify-between gap-2">
+                    <span className="truncate">{inv.digitable_line}</span>
                     <button
                       type="button"
-                      onClick={() =>
-                        setPdfViewer({
-                          title: `${inv.provider_name} • ${formatMoney(inv.amount_cents)}`,
-                          url: inv.boleto_url,
-                          line: inv.digitable_line,
-                        })
-                      }
-                      className="inline-flex items-center gap-1 text-[11px] font-bold underline"
-                      style={{ color: 'var(--brand-primary)' }}
+                      onClick={() => {
+                        navigator.clipboard?.writeText(inv.digitable_line);
+                        setPaymentMessage('Código copiado!');
+                      }}
+                      className="shrink-0 text-slate-700 hover:text-black"
+                      title="Copiar código"
                     >
-                      <FileText className="h-3.5 w-3.5" />
-                      Ver Boleto (PDF)
+                      <Copy className="h-3.5 w-3.5" />
                     </button>
-                  ) : (
-                    <span />
-                  )}
+                  </div>
+                )}
 
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                   {inv.status !== 'paid' && inv.status !== 'cancelled' && (
                     <button
                       type="button"

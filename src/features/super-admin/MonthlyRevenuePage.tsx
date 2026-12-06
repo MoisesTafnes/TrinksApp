@@ -777,22 +777,6 @@ export function MonthlyRevenuePage() {
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <div className="flex items-center gap-3">
-                      {inv.boleto_url && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPdfViewer({
-                              title: `${inv.provider_name} • ${formatMoney(inv.amount_cents)}`,
-                              url: inv.boleto_url,
-                              line: inv.digitable_line,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 underline"
-                        >
-                          <FileText className="h-3 w-3" />
-                          Ver Boleto (PDF)
-                        </button>
-                      )}
                       {cached && inv.status !== 'paid' && inv.status !== 'cancelled' && (
                         <button
                           type="button"
@@ -1002,7 +986,7 @@ export function MonthlyRevenuePage() {
                     </div>
                   ) : activeCheckout.identificationField ? (
                     <div className="space-y-2">
-                      <p className="text-[11px] font-bold opacity-65">Linha digitável do Boleto</p>
+                      <p className="text-[11px] font-bold opacity-65">Código do Boleto (Linha digitável)</p>
                       <p className="rounded-xl bg-slate-50 p-2.5 text-[10.5px] font-mono break-all">
                         {activeCheckout.identificationField}
                       </p>
@@ -1010,34 +994,16 @@ export function MonthlyRevenuePage() {
                         type="button"
                         onClick={() => {
                           navigator.clipboard?.writeText(activeCheckout.identificationField);
-                          setFeedback('Linha digitável copiada!');
+                          setFeedback('Código do boleto copiado!');
                         }}
                         className="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-[11px] font-bold"
                         style={{ borderColor: 'var(--border)' }}
                       >
                         <Copy className="h-3 w-3" />
-                        Copiar linha digitável
+                        Copiar código do boleto
                       </button>
                     </div>
                   ) : null}
-
-                  {(activeCheckout.bankSlipUrl || activeCheckout.invoiceUrl) && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPdfViewer({
-                          title: `Boleto / Fatura • ${formatMoney(Math.round(activeCheckout.value * 100))}`,
-                          url: activeCheckout.bankSlipUrl || activeCheckout.invoiceUrl,
-                          line: activeCheckout.identificationField,
-                        })
-                      }
-                      className="inline-flex items-center gap-1 text-xs font-bold underline"
-                      style={{ color: 'var(--brand-primary)' }}
-                    >
-                      <FileText className="h-3.5 w-3.5" />
-                      Visualizar Boleto / Fatura aqui
-                    </button>
-                  )}
                 </div>
 
                 <p className="text-[11px] text-center opacity-70 leading-relaxed">

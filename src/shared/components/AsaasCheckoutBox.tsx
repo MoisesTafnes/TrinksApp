@@ -241,7 +241,8 @@ export function AsaasCheckoutBox({
 
         {activeCharge.identificationField && (
           <div className="space-y-1.5">
-            <p className="rounded-xl bg-white p-2 text-[10px] font-mono break-all border" style={{ borderColor: 'var(--border)' }}>
+            <p className="text-[11px] font-bold opacity-65">Código do Boleto (Linha digitável)</p>
+            <p className="rounded-xl bg-white p-2.5 text-[10px] font-mono break-all border" style={{ borderColor: 'var(--border)' }}>
               {activeCharge.identificationField}
             </p>
             <button
@@ -255,21 +256,9 @@ export function AsaasCheckoutBox({
               style={{ borderColor: 'var(--border)' }}
             >
               <Copy className="h-3 w-3" />
-              {copied ? 'Copiado!' : 'Copiar linha digitável'}
+              {copied ? 'Copiado!' : 'Copiar código do boleto'}
             </button>
           </div>
-        )}
-
-        {(activeCharge.bankSlipUrl || activeCharge.invoiceUrl) && (
-          <a
-            href={activeCharge.bankSlipUrl || activeCharge.invoiceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block text-[11px] font-bold underline"
-            style={{ color: 'var(--brand-primary)' }}
-          >
-            Visualizar Boleto / Fatura
-          </a>
         )}
 
         <button
