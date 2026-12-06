@@ -80,7 +80,7 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
 
   return (
     <div className="login-wrap !p-0 overflow-hidden flex flex-col relative bg-[#190B16]">
-      {/* Vídeo renderizado completo no fundo da tela de login */}
+      {/* Vídeo renderizado em tela cheia no fundo (sem controles ou player do YouTube) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-0">
         <video
           src="/gendlez-login-bg.mp4"
@@ -88,19 +88,13 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
           loop
           muted
           playsInline
-          className="absolute inset-0 h-full w-full object-cover opacity-55"
-        />
-        <iframe
-          src="https://www.youtube.com/embed/jtjVORGeGFg?autoplay=1&mute=1&controls=0&loop=1&playlist=jtjVORGeGFg&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&disablekb=1"
-          title="Gendlez Ambient Video"
-          allow="autoplay; encrypted-media"
-          className="absolute inset-0 h-full w-full scale-[1.45] object-cover opacity-75 pointer-events-none border-0"
+          className="absolute inset-0 h-full w-full object-cover"
         />
         <div
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(180deg, rgba(25,11,22,0.45) 0%, rgba(25,11,22,0.58) 42%, rgba(245,239,230,0.94) 68%, #F5EFE6 100%)',
+              'linear-gradient(180deg, rgba(25,11,22,0.32) 0%, rgba(25,11,22,0.48) 44%, rgba(245,239,230,0.92) 70%, #F5EFE6 100%)',
           }}
         />
       </div>
@@ -137,7 +131,7 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
               <span style={{ color: '#A87651' }}>momento</span>
             </h1>
             <p className="text-[13.5px] leading-relaxed text-[#5B4D40] max-w-[295px] mx-auto font-medium">
-              Agende tratamentos, acompanhe suas sessões e receba lembretes no WhatsApp.
+              Agende serviços, acompanhe suas sessões e receba lembretes no WhatsApp.
             </p>
           </div>
 

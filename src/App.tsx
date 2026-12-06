@@ -282,7 +282,7 @@ export default function App() {
   const headerMeta: Record<ActiveTab, { eyebrow: string; title: string }> = {
     home: isSuperView
       ? { eyebrow: 'Plataforma Gendlez • Super admin', title: 'Visão geral' }
-      : { eyebrow: 'AGENDAMENTO', title: 'Escolha seu tratamento' },
+      : { eyebrow: 'AGENDAMENTO', title: 'Escolha seu serviço' },
     appointments: isSuperView
       ? { eyebrow: 'Plataforma Gendlez • Financeiro', title: 'Rentabilidade Mensal' }
       : {
@@ -471,7 +471,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setProfileMode('super')}
-                    className="rounded-xl py-2.5 px-1 text-[11px] font-extrabold transition truncate"
+                    className="rounded-xl py-2.5 px-1 text-[11px] font-extrabold transition"
                     style={
                       profileMode === 'super'
                         ? { backgroundColor: 'var(--brand-dark)', color: '#fff' }
@@ -483,14 +483,14 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setProfileMode('studio')}
-                    className="rounded-xl py-2.5 px-1 text-[11px] font-extrabold transition truncate"
+                    className="rounded-xl py-2.5 px-1 text-[11px] font-extrabold transition"
                     style={
                       profileMode === 'studio'
                         ? { backgroundColor: 'var(--brand-dark)', color: '#fff' }
                         : { color: 'var(--text)', opacity: 0.72 }
                     }
                   >
-                    Gestão de Fornecedores
+                    Fornecedores
                   </button>
                   <button
                     type="button"
@@ -513,10 +513,10 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 py-3 text-xs font-bold text-rose-700"
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-rose-200 bg-white hover:bg-rose-50 py-3.5 text-xs font-extrabold text-rose-700 shadow-xs transition active:scale-[0.985]"
                     >
                       <LogOut className="h-4 w-4" />
-                      Sair da conta ({user.name})
+                      Sair da conta
                     </button>
                   </>
                 ) : profileMode === 'sandbox' ? (

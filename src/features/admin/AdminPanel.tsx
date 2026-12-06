@@ -1926,10 +1926,10 @@ export function AdminPanel({
         <button
           type="button"
           onClick={onLogout}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 py-3 text-xs font-bold text-rose-700 hover:bg-rose-100"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-rose-200 bg-white hover:bg-rose-50 py-3.5 text-xs font-extrabold text-rose-700 shadow-xs transition active:scale-[0.985]"
         >
           <LogOut className="h-4 w-4" />
-          Sair da conta ({user.name})
+          Sair da conta
         </button>
       </div>
     </div>
