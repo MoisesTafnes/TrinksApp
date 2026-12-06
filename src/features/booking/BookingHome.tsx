@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
+  CheckCircle2,
   Clock,
   ExternalLink,
   Info,
@@ -21,7 +22,6 @@ import {
   type TimeSlot,
   type User,
 } from '../../domain/types';
-import { WhatsAppSymbolSvg } from '../admin/AdminPanel';
 import { InstallBanner } from '../../shared/components/InstallPrompt';
 
 interface BookingHomeProps {
@@ -266,8 +266,6 @@ export function BookingHome({
       return { ...prev, [serviceId]: next };
     });
   };
-
-  const clinicWaDigits = normalizeBrWhatsApp(clinic.provider_whatsapp);
 
   return (
     <div className="space-y-5">
@@ -800,52 +798,61 @@ export function BookingHome({
         </div>
       )}
 
-      {/* Popup automático pós-agendamento: Confirme sua agenda pelo WhatsApp */}
+      {/* Confirmação de Agendamento & Pagamento para o cliente (aviso ao fornecedor já vai automático pelo agente WhatsApp) */}
       {confirmWhatsappModal && (
         <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-[390px] rounded-[24px] bg-white p-5 text-center text-slate-900 shadow-2xl space-y-4">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 border border-emerald-200 shadow-sm">
-              <WhatsAppSymbolSvg className="h-8 w-8" />
+          <div className="w-full max-w-[380px] rounded-[26px] bg-white p-6 text-center text-slate-900 shadow-2xl space-y-4">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+              <CheckCircle2 className="h-8 w-8" />
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="text-base font-extrabold">Confirme sua agenda pelo WhatsApp!</h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Toque no botão abaixo para abrir a conversa no WhatsApp com o studio já preenchida e receber a confirmação da nossa IA.
+              <h3 className="text-base font-extrabold">
+                {confirmWhatsappModal.payment_status === 'paid' || confirmWhatsappModal.payment_status === 'deposit_paid'
+                  ? 'Pagamento e Agendamento Confirmados!'
+                  : 'Agendamento Confirmado!'}
+              </h3>
+              <p className="text-xs font-semibold text-emerald-800">
+                {confirmWhatsappModal.payment_status === 'deposit_paid'
+                  ? 'Estamos ansiosos para realizar o seu atendimento!'
+                  : confirmWhatsappModal.payment_status === 'paid'
+                    ? `${clinic.name} agradece a preferência!`
+                    : 'Seu horário foi reservado com sucesso.'}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left text-[11px] text-slate-700 whitespace-pre-line leading-relaxed max-h-44 overflow-y-auto">
-              {buildBookingConfirmationMessage(confirmWhatsappModal, clinic.name)}
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-left text-xs space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Serviço</span>
+                <span className="font-bold text-right">{confirmWhatsappModal.service_name}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Data</span>
+                <span className="font-bold">{formatDateBR(confirmWhatsappModal.date)}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Horário</span>
+                <span className="font-bold">
+                  {confirmWhatsappModal.start_time} às {confirmWhatsappModal.end_time}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Profissional</span>
+                <span className="font-bold text-right">{confirmWhatsappModal.staff_name}</span>
+              </div>
             </div>
 
-            <div className="space-y-2 pt-1">
-              <a
-                href={
-                  clinicWaDigits
-                    ? `https://wa.me/${clinicWaDigits}?text=${encodeURIComponent(
-                      buildBookingConfirmationMessage(confirmWhatsappModal, clinic.name)
-                    )}`
-                    : `https://wa.me/?text=${encodeURIComponent(
-                      buildBookingConfirmationMessage(confirmWhatsappModal, clinic.name)
-                    )}`
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] hover:bg-[#1FB858] py-3.5 text-xs font-extrabold text-white shadow-md transition"
-              >
-                Abrir WhatsApp e Enviar Confirmação
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              O estabelecimento já foi avisado automaticamente pelo nosso agente no WhatsApp.
+            </p>
 
-              <button
-                type="button"
-                onClick={() => setConfirmWhatsappModal(null)}
-                className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50"
-              >
-                Fechar
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setConfirmWhatsappModal(null)}
+              className="brand-btn w-full rounded-2xl py-3 text-xs font-extrabold"
+            >
+              Concluir
+            </button>
           </div>
         </div>
       )}

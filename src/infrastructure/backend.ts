@@ -2884,6 +2884,25 @@ export const backend = {
           .eq('id', product.id);
       }
 
+      try {
+        const clinic = await this.getClinic();
+        const methodStr = payload.paymentMethod === 'card' ? 'Cartão' : 'Pix';
+        const deliveryStr = payload.deliveryMode === 'delivery' ? 'Entrega' : 'Retirada no local';
+        await supabase.from('whatsapp_messages').insert({
+          recipient_role: 'provider',
+          recipient_phone: clinic.provider_whatsapp,
+          recipient_name: clinic.provider_name,
+          user_id: null,
+          appointment_id: null,
+          direction: 'outbound',
+          kind: 'product_order_provider',
+          body: `🛍️ *Novo Pedido de Produto #${created.id}*\nCliente: ${user.name} (${user.phone || 'Sem telefone'})\nProduto: ${product.name} (${qty}x)\nValor: ${formatMoney(totalCents)} (${methodStr})\nEntrega: ${deliveryStr}`,
+          delivery_status: 'queued',
+        });
+      } catch {
+        // Não bloqueia pedido se fila WhatsApp falhar
+      }
+
       return {
         id: created.id,
         product_id: product.id,
