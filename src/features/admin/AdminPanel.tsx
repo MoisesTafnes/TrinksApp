@@ -191,7 +191,11 @@ export function ProfileAvatarPicker({
                   accept="image/*"
                   disabled={uploading}
                   className="hidden"
-                  onChange={(e) => handleFile(e.target.files?.[0])}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    handleFile(f);
+                  }}
                 />
               </label>
 
@@ -204,7 +208,11 @@ export function ProfileAvatarPicker({
                   capture="user"
                   disabled={uploading}
                   className="hidden"
-                  onChange={(e) => handleFile(e.target.files?.[0])}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    handleFile(f);
+                  }}
                 />
               </label>
             </div>

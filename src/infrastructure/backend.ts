@@ -671,23 +671,52 @@ export const backend = {
   },
 
   async uploadAvatarPhoto(userId: string, file: File): Promise<User> {
-    let avatarUrl: string;
-    if (isSupabaseConfigured && supabase && !userId.startsWith('sandbox-')) {
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-      const filePath = `avatars/${userId}-${Date.now()}.${ext}`;
-      const { error } = await supabase.storage
-        .from('procedure-photos')
-        .upload(filePath, file, { upsert: true });
-      if (error) throw new Error(error.message);
-      const { data } = supabase.storage.from('procedure-photos').getPublicUrl(filePath);
-      avatarUrl = data.publicUrl;
-    } else {
-      avatarUrl = await new Promise<string>((resolve, reject) => {
+    const compressToDataUrl = (f: File): Promise<string> =>
+      new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 360;
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(String(reader.result));
+              return;
+            }
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
+          };
+          img.onerror = () => resolve(String(reader.result));
+          img.src = String(reader.result);
+        };
         reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
-        reader.readAsDataURL(file);
+        reader.readAsDataURL(f);
       });
+
+    let avatarUrl: string | null = null;
+    if (isSupabaseConfigured && supabase && !userId.startsWith('sandbox-')) {
+      try {
+        const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
+        const filePath = `avatars/${userId}-${Date.now()}.${ext}`;
+        const { error } = await supabase.storage
+          .from('procedure-photos')
+          .upload(filePath, file, { upsert: true });
+        if (!error) {
+          const { data } = supabase.storage.from('procedure-photos').getPublicUrl(filePath);
+          avatarUrl = data.publicUrl;
+        }
+      } catch {
+        // fallback para DataURL comprimido abaixo
+      }
+    }
+    if (!avatarUrl) {
+      avatarUrl = await compressToDataUrl(file);
     }
     return this.updateUserProfile(userId, { avatar_url: avatarUrl });
   },
