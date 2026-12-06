@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, PowerOff, RotateCcw, Search, ShieldCheck, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
+import { MoreHorizontal, Plus, PowerOff, RotateCcw, Search, ShieldCheck, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
 import { backend } from '../../infrastructure/backend';
 import { getRoleDisplayLabel, type User, type UserRole } from '../../domain/types';
 
@@ -19,6 +19,7 @@ export function SuperAdminPanel({ currentUser, onProfilesChanged }: SuperAdminPa
   const [phone, setPhone] = useState('');
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -332,93 +333,102 @@ export function SuperAdminPanel({ currentUser, onProfilesChanged }: SuperAdminPa
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[9.5px] font-bold text-slate-600">
                         ID: {p.id.slice(0, 8)}
                       </span>
+                      {p.active === false && (
+                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[9.5px] font-bold text-rose-700">
+                          Desativado
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] opacity-65 truncate">{p.email}</p>
                     {p.phone && <p className="text-[10.5px] opacity-55">{p.phone}</p>}
                   </div>
-                </div>
 
-                {!isSelf && (
-                  <div className="flex gap-2 pt-1 border-t" style={{ borderColor: 'var(--border)' }}>
-                    {p.role === 'client' && (
+                  {!isSelf && (
+                    <div className="relative shrink-0">
                       <button
                         type="button"
                         disabled={busyId === p.id}
-                        onClick={() => handleChangeRole(p, 'admin')}
-                        className="brand-btn flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-[11px] font-extrabold"
+                        onClick={() => setOpenMenuId((prev) => (prev === p.id ? null : p.id))}
+                        className="rounded-full p-2 hover:bg-slate-100 transition"
+                        aria-label="Opções do usuário"
                       >
-                        <UserCheck className="h-3.5 w-3.5" />
-                        {busyId === p.id ? 'Atualizando...' : 'Tornar Fornecedor'}
+                        <MoreHorizontal className="h-5 w-5 text-slate-600" />
                       </button>
-                    )}
 
-                    {p.role === 'admin' && (
-                      <button
-                        type="button"
-                        disabled={busyId === p.id}
-                        onClick={() => handleChangeRole(p, 'client')}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border bg-white py-2 text-[11px] font-bold"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        {busyId === p.id ? 'Atualizando...' : 'Mover para Cliente'}
-                      </button>
-                    )}
-
-                    {p.role === 'staff' && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busyId === p.id}
-                          onClick={() => handleChangeRole(p, 'admin')}
-                          className="brand-btn flex-1 rounded-xl py-2 text-[11px] font-extrabold"
-                        >
-                          Tornar Fornecedor
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === p.id}
-                          onClick={() => handleChangeRole(p, 'client')}
-                          className="flex-1 rounded-xl border bg-white py-2 text-[11px] font-bold"
+                      {openMenuId === p.id && (
+                        <div
+                          className="absolute right-0 top-9 z-30 w-48 rounded-2xl border bg-white p-1.5 shadow-xl space-y-1"
                           style={{ borderColor: 'var(--border)' }}
                         >
-                          Mover para Cliente
-                        </button>
-                      </>
-                    )}
+                          {(p.role === 'client' || p.role === 'staff') && (
+                            <button
+                              type="button"
+                              disabled={busyId === p.id}
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                handleChangeRole(p, 'admin');
+                              }}
+                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold hover:bg-slate-50"
+                            >
+                              <UserCheck className="h-3.5 w-3.5 text-emerald-700" />
+                              <span>Tornar Fornecedor</span>
+                            </button>
+                          )}
 
-                    <button
-                      type="button"
-                      disabled={busyId === p.id}
-                      onClick={() => handleToggleActive(p)}
-                      className="rounded-xl border bg-white px-2.5 py-2 text-[11px] font-bold inline-flex items-center gap-1"
-                      style={{ borderColor: 'var(--border)' }}
-                      title={p.active === false ? 'Reativar usuário' : 'Desativar usuário'}
-                    >
-                      {p.active === false ? (
-                        <>
-                          <RotateCcw className="h-3.5 w-3.5 text-emerald-600" />
-                          <span>Reativar</span>
-                        </>
-                      ) : (
-                        <>
-                          <PowerOff className="h-3.5 w-3.5 text-amber-600" />
-                          <span>Desativar</span>
-                        </>
+                          {(p.role === 'admin' || p.role === 'staff') && (
+                            <button
+                              type="button"
+                              disabled={busyId === p.id}
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                handleChangeRole(p, 'client');
+                              }}
+                              className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold hover:bg-slate-50"
+                            >
+                              <UserPlus className="h-3.5 w-3.5 text-sky-700" />
+                              <span>Mover para Cliente</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={busyId === p.id}
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              handleToggleActive(p);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold hover:bg-slate-50"
+                          >
+                            {p.active === false ? (
+                              <>
+                                <RotateCcw className="h-3.5 w-3.5 text-emerald-600" />
+                                <span>Reativar</span>
+                              </>
+                            ) : (
+                              <>
+                                <PowerOff className="h-3.5 w-3.5 text-amber-600" />
+                                <span>Desativar</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={busyId === p.id}
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              handleDeleteUser(p);
+                            }}
+                            className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-700 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Excluir</span>
+                          </button>
+                        </div>
                       )}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={busyId === p.id}
-                      onClick={() => handleDeleteUser(p)}
-                      className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] font-bold text-rose-700 inline-flex items-center gap-1"
-                      title="Excluir usuário"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Excluir</span>
-                    </button>
-                  </div>
-                )}
+                    </div>
+                  )}
+                </div>
               </article>
             );
           })}
