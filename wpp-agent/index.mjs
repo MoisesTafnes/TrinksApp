@@ -806,10 +806,37 @@ app.post('/disconnect', async (_req, res) => {
   res.json({ ok: true, ...buildStatusPayload() });
 });
 
+async function resolveVerifiedChatId(client, phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return null;
+  const candidates = [];
+  if (digits.startsWith('55') && digits.length === 13) {
+    candidates.push(`${digits}@c.us`, `${digits.slice(0, 4)}${digits.slice(5)}@c.us`);
+  } else if (digits.length === 11) {
+    candidates.push(`55${digits}@c.us`, `55${digits.slice(0, 2)}${digits.slice(3)}@c.us`);
+  } else if (digits.length === 10) {
+    candidates.push(`55${digits.slice(0, 2)}9${digits.slice(2)}@c.us`, `55${digits}@c.us`);
+  } else {
+    candidates.push(`${digits}@c.us`);
+  }
+
+  for (const cand of candidates) {
+    try {
+      const check = await client.checkNumberStatus(cand);
+      if (check?.numberExists && check?.id?._serialized) {
+        return check.id._serialized;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return candidates[0];
+}
+
 app.post('/send', async (req, res) => {
   const { phone, message } = req.body || {};
-  const chatId = formatChatId(phone);
-  if (!chatId || !String(message || '').trim()) {
+  const rawChatId = formatChatId(phone);
+  if (!rawChatId || !String(message || '').trim()) {
     res.status(400).json({ error: 'Telefone e mensagem são obrigatórios.' });
     return;
   }
@@ -818,6 +845,7 @@ app.post('/send', async (req, res) => {
     return;
   }
   try {
+    const chatId = (await resolveVerifiedChatId(clientInstance, phone)) || rawChatId;
     await clientInstance.sendText(chatId, String(message).trim());
     res.json({ ok: true, chatId });
   } catch (err) {

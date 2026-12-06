@@ -120,54 +120,6 @@ export const THEME_PRESETS: ThemePalette[] = [
     text_color: '#0F172A',
   },
   {
-    preset_id: 'noturno-ouro',
-    name: 'Modo Noturno · Ônix & Ouro',
-    brand_dark: '#09090B',
-    brand_mid: '#18181B',
-    brand_primary: '#D4A359',
-    brand_accent: '#B8863B',
-    bg_color: '#0F1115',
-    surface_color: '#181B22',
-    border_color: '#2A2F3A',
-    text_color: '#F4F4F5',
-  },
-  {
-    preset_id: 'noturno-safira',
-    name: 'Modo Noturno · Meia-Noite & Safira',
-    brand_dark: '#070B19',
-    brand_mid: '#0F172A',
-    brand_primary: '#3B82F6',
-    brand_accent: '#2563EB',
-    bg_color: '#0B1120',
-    surface_color: '#131C31',
-    border_color: '#24324D',
-    text_color: '#F1F5F9',
-  },
-  {
-    preset_id: 'noturno-esmeralda',
-    name: 'Modo Noturno · Floresta & Esmeralda',
-    brand_dark: '#051410',
-    brand_mid: '#0A241D',
-    brand_primary: '#10B981',
-    brand_accent: '#059669',
-    bg_color: '#071712',
-    surface_color: '#0F261F',
-    border_color: '#1E4237',
-    text_color: '#ECFDF5',
-  },
-  {
-    preset_id: 'noturno-ameixa',
-    name: 'Modo Noturno · Ameixa & Rosé',
-    brand_dark: '#140914',
-    brand_mid: '#251226',
-    brand_primary: '#E8799B',
-    brand_accent: '#C95A7D',
-    bg_color: '#120A14',
-    surface_color: '#1F1322',
-    border_color: '#38223D',
-    text_color: '#FDF2F8',
-  },
-  {
     preset_id: 'champagne-bronze',
     name: 'Champagne & Bronze',
     brand_dark: '#2D2118',
@@ -317,9 +269,6 @@ export function applyThemePalette(palette?: ThemePalette | null): ThemePalette {
     root.setProperty('--surface', p.surface_color);
     root.setProperty('--border', p.border_color);
     root.setProperty('--text', p.text_color);
-
-    const isDark = p.preset_id.startsWith('noturno-') || p.bg_color.toLowerCase().startsWith('#0') || p.bg_color.toLowerCase().startsWith('#1');
-    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
 
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {

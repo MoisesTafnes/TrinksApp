@@ -278,6 +278,7 @@ export function AdminPanel({
   const [kbContent, setKbContent] = useState('');
 
   // Paleta customizada
+  const [showAllPalettes, setShowAllPalettes] = useState(false);
   const [palette, setPalette] = useState<ThemePalette>(clinic.theme_palette || DEFAULT_THEME_PALETTE);
   const [extracting, setExtracting] = useState(false);
 
@@ -862,50 +863,61 @@ export function AdminPanel({
         </div>
       )}
 
-      {/* SELECIONAR COR DO SISTEMA (Menu lista limpo, sem códigos hex) */}
+      {/* PALETA DA MARCA (mostra somente a selecionada; "Ver mais cores" abre as demais) */}
       <section className="space-y-2.5">
-        <div
-          className="rounded-[20px] border p-4 space-y-2.5"
-          style={{
-            backgroundColor: 'var(--surface)',
-            borderColor: 'var(--border)',
-            boxShadow: '0 3px 12px rgba(20, 17, 15, 0.035)',
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <label htmlFor="system-color-select" className="text-[13px] font-bold flex items-center gap-1.5">
-              <Palette className="h-4 w-4" style={{ color: 'var(--brand-accent)' }} />
-              Selecionar cor do sistema
-            </label>
-            <div className="flex items-center shrink-0">
-              {[palette.brand_dark, palette.brand_primary, palette.bg_color].map((hex, idx) => (
-                <span
-                  key={`active-sw-${idx}`}
-                  className="h-5 w-5 rounded-full border border-black/15 -ml-1 first:ml-0"
-                  style={{ backgroundColor: hex }}
-                />
-              ))}
-            </div>
-          </div>
-          <select
-            id="system-color-select"
-            value={palette.preset_id}
-            onChange={(e) => {
-              const chosen = THEME_PRESETS.find((p) => p.preset_id === e.target.value);
-              if (chosen) handleSelectPresetPalette(chosen);
-            }}
-            className="w-full rounded-xl border bg-white px-3 py-2.5 text-xs font-bold outline-none"
+        <p className="text-center text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
+          PALETA DA MARCA
+        </p>
+
+        <div className="space-y-2.5">
+          {(showAllPalettes ? THEME_PRESETS : [palette]).map((preset) => {
+            const active = palette.preset_id === preset.preset_id;
+            return (
+              <button
+                key={preset.preset_id}
+                type="button"
+                onClick={() => {
+                  handleSelectPresetPalette(preset);
+                  setShowAllPalettes(false);
+                }}
+                className="flex w-full items-center justify-between gap-3 rounded-[20px] border px-4 py-3.5 text-left transition"
+                style={{
+                  backgroundColor: 'var(--surface)',
+                  borderColor: active ? 'var(--brand-primary)' : 'var(--border)',
+                  borderWidth: active ? '1.5px' : '1px',
+                  boxShadow: active
+                    ? '0 4px 16px rgba(197, 155, 95, 0.14)'
+                    : '0 3px 12px rgba(20, 17, 15, 0.035)',
+                }}
+              >
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-extrabold truncate">{preset.name}</p>
+                </div>
+
+                <div className="flex items-center shrink-0">
+                  {[preset.brand_dark, preset.brand_primary, preset.bg_color].map((hex, idx) => (
+                    <span
+                      key={`${preset.preset_id}-sw-${idx}`}
+                      className="h-6 w-6 rounded-full border border-black/10 -ml-1 first:ml-0"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex justify-center pt-0.5">
+          <button
+            type="button"
+            onClick={() => setShowAllPalettes((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-full border bg-white px-3.5 py-1 text-[11px] font-bold opacity-75 hover:opacity-100"
             style={{ borderColor: 'var(--border)' }}
           >
-            {!THEME_PRESETS.some((p) => p.preset_id === palette.preset_id) && (
-              <option value={palette.preset_id}>{palette.name}</option>
-            )}
-            {THEME_PRESETS.map((preset) => (
-              <option key={preset.preset_id} value={preset.preset_id}>
-                {preset.name}
-              </option>
-            ))}
-          </select>
+            <Palette className="h-3 w-3" style={{ color: 'var(--brand-accent)' }} />
+            {showAllPalettes ? 'Mostrar apenas selecionada' : `Ver mais cores (+${Math.max(0, THEME_PRESETS.length - 1)})`}
+          </button>
         </div>
       </section>
 
