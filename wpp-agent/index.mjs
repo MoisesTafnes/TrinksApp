@@ -845,9 +845,29 @@ app.post('/send', async (req, res) => {
     return;
   }
   try {
-    const chatId = (await resolveVerifiedChatId(clientInstance, phone)) || rawChatId;
-    await clientInstance.sendText(chatId, String(message).trim());
-    res.json({ ok: true, chatId });
+    const digits = String(phone || '').replace(/\D/g, '');
+    const tries = [];
+    if (digits.startsWith('55') && digits.length === 13) {
+      tries.push(`${digits}@c.us`, `${digits.slice(0, 4)}${digits.slice(5)}@c.us`);
+    } else if (digits.length === 11) {
+      tries.push(`55${digits}@c.us`, `55${digits.slice(0, 2)}${digits.slice(3)}@c.us`);
+    } else {
+      tries.push(rawChatId);
+    }
+
+    let lastErr = '';
+    for (const cand of tries) {
+      try {
+        const verified = await clientInstance.checkNumberStatus(cand).catch(() => null);
+        const targetId = verified?.id?._serialized || cand;
+        await clientInstance.sendText(targetId, String(message).trim(), { createChat: true });
+        res.json({ ok: true, chatId: targetId });
+        return;
+      } catch (e) {
+        lastErr = e instanceof Error ? e.message : String(e);
+      }
+    }
+    res.status(500).json({ error: lastErr || 'Falha ao enviar mensagem.', tries });
   } catch (err) {
     res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }

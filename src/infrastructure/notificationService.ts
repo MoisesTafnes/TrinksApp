@@ -1,7 +1,8 @@
-import { formatMoney, paidSoFarCents, type Appointment, type ClinicSettings, type User } from '../domain/types';
+import { formatDateBR, formatMoney, paidSoFarCents, type Appointment, type ClinicSettings, type StudioEvent, type User } from '../domain/types';
 
 const NOTIFIED_PAYMENTS_KEY = 'gendlez_notified_payments_v1';
 const NOTIFIED_REMINDERS_KEY = 'gendlez_notified_reminders_v1';
+const NOTIFIED_EVENTS_KEY = 'gendlez_notified_events_v1';
 
 function loadKeySet(storageKey: string): Set<string> {
   try {
@@ -160,4 +161,37 @@ export function checkAndNotifyClientReminders(
   }
 
   if (changed) saveKeySet(NOTIFIED_REMINDERS_KEY, seen);
+}
+
+/**
+ * Notifica os clientes do fornecedor quando novos eventos são publicados.
+ */
+export function checkAndNotifyProviderEvents(
+  user: User,
+  events: StudioEvent[],
+  clinic: ClinicSettings
+): void {
+  if (user.role !== 'client') return;
+  const seen = loadKeySet(NOTIFIED_EVENTS_KEY);
+  const firstRun = seen.size === 0;
+  let changed = false;
+
+  for (const ev of events) {
+    if (!ev.active) continue;
+    const key = String(ev.id);
+    if (!seen.has(key)) {
+      seen.add(key);
+      changed = true;
+      if (!firstRun) {
+        void showAppNotification({
+          title: `Novo evento · ${clinic.name || 'Gendlez'}`,
+          body: `${ev.title} — ${formatDateBR(ev.event_date)} às ${ev.start_time}.`,
+          icon: clinic.logo_url || '/logo-gendlez-v1.png',
+          tag: `event-${key}`,
+        });
+      }
+    }
+  }
+
+  if (changed) saveKeySet(NOTIFIED_EVENTS_KEY, seen);
 }

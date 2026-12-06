@@ -32,6 +32,7 @@ import { SuperAdminPanel } from './features/super-admin/SuperAdminPanel';
 import { backend } from './infrastructure/backend';
 import {
   checkAndNotifyClientReminders,
+  checkAndNotifyProviderEvents,
   checkAndNotifyValidatedPayments,
   requestAppNotificationPermission,
 } from './infrastructure/notificationService';
@@ -112,11 +113,12 @@ export default function App() {
     const activeRoleUser = sandboxRole && isSuperAdminRole(user.role) && sandboxUser ? sandboxUser : user;
     checkAndNotifyValidatedPayments(activeRoleUser, appointments, clinic);
     checkAndNotifyClientReminders(activeRoleUser, appointments, clinic);
+    checkAndNotifyProviderEvents(activeRoleUser, events, clinic);
     const timer = setInterval(() => {
       checkAndNotifyClientReminders(activeRoleUser, appointments, clinic);
     }, 60_000);
     return () => clearInterval(timer);
-  }, [user, sandboxRole, sandboxUser, appointments, clinic]);
+  }, [user, sandboxRole, sandboxUser, appointments, events, clinic]);
 
   const enterSandbox = (role: 'admin' | 'client') => {
     const id = `sandbox-${role}`;
