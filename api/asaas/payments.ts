@@ -80,6 +80,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           paid_at: mappedStatus === 'paid' ? p.paymentDate || new Date().toISOString() : null,
         })
         .eq('asaas_payment_id', paymentId);
+
+      if (p.externalReference?.startsWith('appt_')) {
+        const apptId = Number(String(p.externalReference).replace('appt_', ''));
+        if (Number.isFinite(apptId)) {
+          if (mappedStatus === 'paid') {
+            await supabase.from('appointments').update({ payment_status: 'paid' }).eq('id', apptId);
+          } else if (mappedStatus === 'cancelled') {
+            await supabase
+              .from('appointments')
+              .update({
+                status: 'cancelled',
+                payment_status: 'unpaid',
+                cancelled_at: new Date().toISOString(),
+                notes: 'Cancelado automaticamente: pagamento estornado/cancelado no Asaas.',
+              })
+              .eq('id', apptId);
+          }
+        }
+      }
     }
 
     res.status(200).json({

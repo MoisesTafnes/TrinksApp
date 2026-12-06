@@ -66,10 +66,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .update({ status: mappedStatus, paid_at: paidAt })
         .eq('asaas_payment_id', payment.id);
 
-      if (payment.externalReference?.startsWith('appt_') && mappedStatus === 'paid') {
+      if (payment.externalReference?.startsWith('appt_')) {
         const apptId = Number(payment.externalReference.replace('appt_', ''));
         if (Number.isFinite(apptId)) {
-          await supabase.from('appointments').update({ payment_status: 'paid' }).eq('id', apptId);
+          if (mappedStatus === 'paid') {
+            await supabase.from('appointments').update({ payment_status: 'paid' }).eq('id', apptId);
+          } else if (mappedStatus === 'cancelled') {
+            await supabase
+              .from('appointments')
+              .update({
+                status: 'cancelled',
+                payment_status: 'unpaid',
+                cancelled_at: new Date().toISOString(),
+                notes: 'Cancelado automaticamente: pagamento estornado/cancelado no Asaas.',
+              })
+              .eq('id', apptId);
+          }
         }
       }
 
@@ -77,10 +89,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         actor_name: 'Asaas Webhook',
         actor_email: 'webhook@asaas.com',
         actor_role: 'super_admin',
-        action: 'asaas.webhook_received',
+        action: mappedStatus === 'cancelled' ? 'asaas.payment_refunded' : 'asaas.webhook_received',
         entity_type: 'asaas_invoice',
         entity_id: payment.id,
-        summary: `Webhook Asaas (${event}): cobrança ${payment.id} atualizada para ${mappedStatus}`,
+        summary:
+          mappedStatus === 'cancelled'
+            ? `Estorno/cancelamento Asaas (${event}): cobrança ${payment.id} cancelada${payment.externalReference ? ` e agendamento ${payment.externalReference} cancelado automaticamente` : ''}`
+            : `Webhook Asaas (${event}): cobrança ${payment.id} atualizada para ${mappedStatus}`,
         metadata: {
           event,
           asaas_status: payment.status,
