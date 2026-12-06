@@ -113,7 +113,7 @@ export function MonthlyRevenuePage() {
     setLoading(true);
     try {
       const [invList, allProfiles] = await Promise.all([
-        backend.getAsaasInvoices().catch(() => [] as AsaasInvoice[]),
+        backend.syncAllAsaasCharges().catch(() => [] as AsaasInvoice[]),
         backend.getAllProfiles().catch(() => [] as User[]),
       ]);
       setInvoices(invList);
@@ -730,6 +730,11 @@ export function MonthlyRevenuePage() {
               const badge = statusBadge(inv.status);
               const cached = chargeCache[inv.asaas_payment_id];
               const mType = inferPaymentMethod(inv, cached);
+              const cleanTitle = inv.provider_name.replace(/\s*\((Asaas|Sandbox)\)/gi, '').trim();
+              const showCode =
+                inv.status !== 'paid' &&
+                inv.digitable_line &&
+                !/asaas\.com/i.test(inv.digitable_line);
               return (
                 <div
                   key={inv.id}
@@ -742,7 +747,7 @@ export function MonthlyRevenuePage() {
                         <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-extrabold text-slate-700">
                           {methodLabel(mType)}
                         </span>
-                        <p className="text-xs font-extrabold truncate">{inv.provider_name}</p>
+                        <p className="text-xs font-extrabold truncate">{cleanTitle}</p>
                       </div>
                       <p className="text-[10.5px] opacity-60 truncate mt-0.5">{inv.provider_email}</p>
                     </div>
@@ -758,7 +763,7 @@ export function MonthlyRevenuePage() {
                     <span className="text-sm font-extrabold">{formatMoney(inv.amount_cents)}</span>
                   </div>
 
-                  {inv.digitable_line && (
+                  {showCode && (
                     <div className="rounded-xl bg-slate-50 px-2.5 py-1.5 text-[10px] font-mono text-slate-600 flex items-center justify-between gap-2">
                       <span className="truncate">{inv.digitable_line}</span>
                       <button

@@ -85,4 +85,27 @@ export const asaasService = {
       paymentDate: string | null;
     };
   },
+
+  async listAllCharges(): Promise<
+    Array<{
+      asaas_payment_id: string;
+      provider_name: string;
+      provider_email: string;
+      reference_month: string;
+      amount_cents: number;
+      due_date: string;
+      status: 'pending' | 'paid' | 'overdue' | 'cancelled';
+      billing_type: AsaasBillingType;
+      boleto_url: string;
+      digitable_line: string;
+      paid_at: string | null;
+    }>
+  > {
+    const res = await fetch('/api/asaas/payments?list=true');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((data as { error?: string }).error || 'Falha ao sincronizar cobranças.');
+    }
+    return ((data as { payments?: any[] }).payments || []) as any[];
+  },
 };

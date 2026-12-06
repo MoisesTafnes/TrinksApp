@@ -3016,6 +3016,39 @@ export const backend = {
     return readLocal();
   },
 
+  async syncAllAsaasCharges(): Promise<AsaasInvoice[]> {
+    try {
+      const res = await fetch('/api/asaas/payments?list=true');
+      if (res.ok) {
+        const data = (await res.json()) as { payments?: any[] };
+        const items = data.payments || [];
+        if (items.length > 0) {
+          const localKey = 'gendlez_asaas_invoices_v1';
+          const mapped: AsaasInvoice[] = items.map((p, idx) => ({
+            id: idx + 1,
+            provider_id: null,
+            provider_name: p.provider_name || 'Cobrança',
+            provider_email: p.provider_email || '',
+            asaas_payment_id: p.asaas_payment_id,
+            reference_month: p.reference_month,
+            amount_cents: p.amount_cents,
+            due_date: p.due_date,
+            status: p.status,
+            boleto_url: p.boleto_url || '',
+            digitable_line: p.digitable_line || '',
+            paid_at: p.paid_at || null,
+            created_at: p.created_at || new Date().toISOString(),
+          }));
+          localStorage.setItem(localKey, JSON.stringify(mapped));
+          return mapped;
+        }
+      }
+    } catch {
+      // Fallback para leitura padrão caso /api/asaas/payments esteja indisponível
+    }
+    return this.getAsaasInvoices();
+  },
+
   async saveAsaasInvoice(payload: Omit<AsaasInvoice, 'id' | 'created_at'>): Promise<AsaasInvoice> {
     if (isSupabaseConfigured && supabase) {
       try {

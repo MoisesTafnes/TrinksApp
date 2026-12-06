@@ -52,6 +52,65 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const baseUrl = getAsaasBaseUrl(apiKey);
 
   if (req.method === 'GET') {
+    if (String(req.query.list || '') === 'true') {
+      const [listRes, custRes] = await Promise.all([
+        asaasFetch<{ data?: any[] }>(baseUrl, apiKey, '/payments?limit=100'),
+        asaasFetch<{ data?: any[] }>(baseUrl, apiKey, '/customers?limit=100'),
+      ]);
+      if (!listRes.ok) {
+        const msg = (listRes.data as any)?.errors?.[0]?.description || 'Erro ao listar cobranças.';
+        res.status(listRes.status).json({ error: msg });
+        return;
+      }
+
+      const customerMap = new Map<string, { name: string; email: string }>();
+      for (const c of custRes.data?.data || []) {
+        customerMap.set(c.id, { name: c.name || 'Cliente', email: c.email || '' });
+      }
+
+      const items = (listRes.data?.data || []).map((p) => {
+        const localStatus = mapAsaasToLocalStatus(p.status);
+        const dueDate = String(p.dueDate || new Date().toISOString().slice(0, 10));
+        const cust = customerMap.get(p.customer) || { name: 'Cliente', email: '' };
+        const cleanDesc = String(p.description || `Cobrança ${p.billingType || 'PIX'}`)
+          .replace(/\s*\((Asaas|Sandbox)\)/gi, '')
+          .trim();
+        const paidTimestamp =
+          localStatus === 'paid'
+            ? p.confirmedDate || p.clientPaymentDate || p.paymentDate || p.dateCreated || new Date().toISOString()
+            : null;
+        return {
+          asaas_payment_id: p.id,
+          provider_name: `${cleanDesc} • ${cust.name}`,
+          customer_name: cust.name,
+          service_description: cleanDesc,
+          provider_email: cust.email,
+          reference_month: dueDate.slice(0, 7),
+          amount_cents: Math.round(Number(p.value || 0) * 100),
+          due_date: dueDate,
+          status: localStatus,
+          billing_type: p.billingType || 'PIX',
+          boleto_url: p.bankSlipUrl || p.invoiceUrl || '',
+          digitable_line: p.billingType === 'BOLETO' ? p.nossoNumero || p.id : '',
+          paid_at: paidTimestamp,
+          created_at: p.dateCreated || new Date().toISOString(),
+        };
+      });
+
+      const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+      const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (sbUrl && sbKey && items.length > 0) {
+        const supabase = createClient(sbUrl, sbKey);
+        const rowsForDb = items.map(
+          ({ billing_type: _bt, customer_name: _cn, service_description: _sd, created_at: _ca, ...rest }) => rest
+        );
+        await supabase.from('asaas_invoices').upsert(rowsForDb, { onConflict: 'asaas_payment_id' });
+      }
+
+      res.status(200).json({ payments: items });
+      return;
+    }
+
     const paymentId = String(req.query.id || '').trim();
     if (!paymentId) {
       res.status(400).json({ error: 'Parâmetro id do pagamento Asaas é obrigatório.' });

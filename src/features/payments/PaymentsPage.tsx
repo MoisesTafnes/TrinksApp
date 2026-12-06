@@ -26,6 +26,7 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
   const [filter, setFilter] = useState<'all' | 'paid' | 'unpaid' | 'cancelled'>('unpaid');
   const [payModalAppt, setPayModalAppt] = useState<Appointment | null>(null);
   const [receiptAppt, setReceiptAppt] = useState<Appointment | null>(null);
+  const [receiptInvoice, setReceiptInvoice] = useState<AsaasInvoice | null>(null);
   const [chosenMethod, setChosenMethod] = useState<'pix' | 'card'>('pix');
   const [busy, setBusy] = useState(false);
   const [invoices, setInvoices] = useState<AsaasInvoice[]>([]);
@@ -37,7 +38,7 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
 
   const loadInvoices = useCallback(async () => {
     if (!isStaffOrAdmin) return;
-    const list = await backend.getAsaasInvoices().catch(() => [] as AsaasInvoice[]);
+    const list = await backend.syncAllAsaasCharges().catch(() => [] as AsaasInvoice[]);
     setInvoices(list);
   }, [isStaffOrAdmin]);
 
@@ -77,12 +78,17 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
     return invoices;
   }, [filter, pendingInvoices, paidInvoices, cancelledInvoices, invoices]);
 
-  const totalPaidCents = useMemo(
-    () =>
-      paidItems.reduce((acc, a) => acc + paidSoFarCents(a), 0) +
-      paidInvoices.reduce((acc, i) => acc + (i.amount_cents || 0), 0),
-    [paidItems, paidInvoices]
-  );
+  const totalPaidCents = useMemo(() => {
+    const invSum = paidInvoices.reduce((acc, i) => acc + (i.amount_cents || 0), 0);
+    // Soma apenas agendamentos pagos que ainda não constam na lista de cobranças sincronizadas
+    const nonDupAppts = paidItems.filter((a) => {
+      const paidCents = paidSoFarCents(a);
+      return !paidInvoices.some(
+        (inv) => inv.amount_cents === paidCents && inv.provider_name.toLowerCase().includes(a.service_name.toLowerCase())
+      );
+    });
+    return invSum + nonDupAppts.reduce((acc, a) => acc + paidSoFarCents(a), 0);
+  }, [paidItems, paidInvoices]);
   const totalUnpaidCents = useMemo(
     () =>
       payableAppointments
@@ -228,6 +234,15 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
                 : inv.status === 'cancelled'
                   ? { label: 'Cancelado', bg: '#FFE4E6', color: '#BE123C' }
                   : { label: 'Aguardando pagamento', bg: '#FEF3C7', color: '#92400E' };
+            const cleanFull = inv.provider_name.replace(/\s*\((Asaas|Sandbox)\)/gi, '').trim();
+            const [servicePart, payerPart] = cleanFull.includes(' • ')
+              ? cleanFull.split(' • ')
+              : [cleanFull, 'Cliente'];
+            const showCode =
+              inv.status !== 'paid' &&
+              inv.digitable_line &&
+              !/asaas\.com/i.test(inv.digitable_line);
+
             return (
               <article
                 key={`inv-${inv.id}`}
@@ -236,8 +251,10 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold truncate">{inv.provider_name}</p>
-                    <p className="text-[10.5px] opacity-60 truncate">Vencimento: {formatDateBR(inv.due_date)}</p>
+                    <p className="text-xs font-extrabold truncate">{servicePart}</p>
+                    <p className="text-[10.5px] opacity-65 truncate">
+                      Pagador: <strong>{payerPart}</strong>
+                    </p>
                   </div>
                   <span
                     className="shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold"
@@ -248,11 +265,15 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
                 </div>
 
                 <div className="flex items-center justify-between text-xs">
-                  <span className="opacity-65">Valor</span>
+                  <span className="opacity-65">
+                    {inv.status === 'paid'
+                      ? `Pago em ${formatDateTimeBR(inv.paid_at || inv.created_at)}`
+                      : `Vencimento: ${formatDateBR(inv.due_date)}`}
+                  </span>
                   <span className="text-sm font-extrabold">{formatMoney(inv.amount_cents)}</span>
                 </div>
 
-                {inv.digitable_line && (
+                {showCode && (
                   <div className="rounded-xl bg-slate-50 px-2.5 py-1.5 text-[10px] font-mono text-slate-600 flex items-center justify-between gap-2">
                     <span className="truncate">{inv.digitable_line}</span>
                     <button
@@ -270,7 +291,17 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
                 )}
 
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                  {inv.status !== 'paid' && inv.status !== 'cancelled' && (
+                  {inv.status === 'paid' ? (
+                    <button
+                      type="button"
+                      onClick={() => setReceiptInvoice(inv)}
+                      className="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-[10.5px] font-extrabold bg-white hover:bg-slate-50"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <Receipt className="h-3.5 w-3.5" />
+                      Ver comprovante
+                    </button>
+                  ) : inv.status !== 'cancelled' ? (
                     <button
                       type="button"
                       disabled={syncingInvId === inv.id}
@@ -281,7 +312,7 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
                       <RefreshCw className={`h-3 w-3 ${syncingInvId === inv.id ? 'animate-spin' : ''}`} />
                       {syncingInvId === inv.id ? 'Verificando...' : 'Verificar Pagamento'}
                     </button>
-                  )}
+                  ) : null}
                 </div>
               </article>
             );
@@ -647,6 +678,66 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
           </div>
         </div>
       )}
+
+      {/* Modal de Comprovante de Cobrança */}
+      {receiptInvoice && (() => {
+        const cleanFull = receiptInvoice.provider_name.replace(/\s*\((Asaas|Sandbox)\)/gi, '').trim();
+        const [servicePart, payerPart] = cleanFull.includes(' • ')
+          ? cleanFull.split(' • ')
+          : [cleanFull, 'Cliente'];
+        return (
+          <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-[360px] rounded-[24px] bg-white p-5 text-slate-900 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                  <h3 className="text-sm font-extrabold">Comprovante de Pagamento</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReceiptInvoice(null)}
+                  className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50 p-4 space-y-2 text-xs border border-slate-100">
+                <p className="font-extrabold text-center text-slate-800">{clinicName}</p>
+                <div className="flex justify-between pt-2 border-t border-slate-200 gap-2">
+                  <span className="text-slate-500">Pagador</span>
+                  <span className="font-bold text-right">{payerPart}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Serviço</span>
+                  <span className="font-bold text-right">{servicePart}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">Data e hora</span>
+                  <span className="font-bold">{formatDateTimeBR(receiptInvoice.paid_at || receiptInvoice.created_at)}</span>
+                </div>
+                <div className="flex justify-between pt-2 border-t border-slate-200 text-sm">
+                  <span className="font-bold">Valor pago</span>
+                  <span className="font-extrabold text-emerald-700">{formatMoney(receiptInvoice.amount_cents)}</span>
+                </div>
+                <p className="pt-2 border-t border-slate-200 text-center text-[11px] font-extrabold text-emerald-700">
+                  {servicePart.toLowerCase().includes('sinal')
+                    ? 'Estamos ansiosos para realizar o seu atendimento!'
+                    : `${clinicName} agradece a preferência!`}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setReceiptInvoice(null)}
+                className="brand-btn-dark w-full rounded-2xl py-2.5 text-xs font-bold"
+              >
+                Fechar comprovante
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Visualizador de PDF do Boleto dentro do próprio Gendlez */}
       {pdfViewer && (
