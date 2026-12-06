@@ -116,9 +116,9 @@ function searchKnowledge(entries, query) {
   return top.length > 0 ? top : entries.slice(0, 3);
 }
 
-async function getLiveClinicAndServicesContext() {
+async function getLiveClinicAndServicesContext(providerId = '') {
   let clinic = {
-    name: 'WB — Studio Beleza Walkiane Buàrque',
+    name: 'Gendlez',
     address: 'Av. Paulista, 1578 - Bela Vista, São Paulo - SP',
     google_maps_url:
       'https://www.google.com/maps/search/?api=1&query=Av.+Paulista,+1578+-+Bela+Vista,+Sao+Paulo+-+SP',
@@ -129,13 +129,23 @@ async function getLiveClinicAndServicesContext() {
 
   if (supabase) {
     try {
+      let clinicQuery = supabase.from('clinic_settings').select('*');
+      clinicQuery = providerId && providerId !== 'default'
+        ? clinicQuery.eq('owner_id', providerId)
+        : clinicQuery.eq('id', 1);
+
+      let svcQuery = supabase
+        .from('services')
+        .select('name, price_cents, duration_minutes, is_evaluation, categories(name)')
+        .eq('active', true)
+        .order('id', { ascending: true });
+      if (providerId && providerId !== 'default') {
+        svcQuery = svcQuery.eq('provider_id', providerId);
+      }
+
       const [{ data: cl }, { data: svcs }] = await Promise.all([
-        supabase.from('clinic_settings').select('*').eq('id', 1).maybeSingle(),
-        supabase
-          .from('services')
-          .select('name, price_cents, duration_minutes, is_evaluation, categories(name)')
-          .eq('active', true)
-          .order('id', { ascending: true }),
+        clinicQuery.maybeSingle(),
+        svcQuery,
       ]);
       if (cl) clinic = cl;
       if (svcs && svcs.length > 0) {
@@ -156,11 +166,11 @@ async function getLiveClinicAndServicesContext() {
   return { clinic, servicesText };
 }
 
-async function buildAiReply({ message, clientName = 'Cliente', verifiedContext = '' }) {
+async function buildAiReply({ message, clientName = 'Cliente', verifiedContext = '', providerId = '' }) {
   const cfg = readConfig();
   const entries = await getKnowledgeBase();
   const matched = searchKnowledge(entries, message);
-  const { clinic, servicesText } = await getLiveClinicAndServicesContext();
+  const { clinic, servicesText } = await getLiveClinicAndServicesContext(providerId);
 
   const kbContext = matched
     .map((m) => `Categoria: ${m.category}\nTítulo: ${m.title}\nInformação: ${m.content}`)
@@ -172,8 +182,7 @@ async function buildAiReply({ message, clientName = 'Cliente', verifiedContext =
 
   if (cfg.geminiApiKey) {
     try {
-      const prompt = `${cfg.personaPrompt}
-Responda em Português do Brasil natural, acolhedor e claro (adequado tanto para leitura no WhatsApp quanto para ser falado em áudio, sem excesso de símbolos).
+      const prompt = `Você é a assistente virtual oficial de ${clinic.name}. Seja acolhedora, clara, objetiva e responda sempre em Português do Brasil (adequado tanto para leitura no WhatsApp quanto para ser falado em áudio, sem excesso de símbolos).
 
 Clínica: ${clinic.name}
 Endereço: ${clinic.address}
@@ -356,7 +365,7 @@ app.post('/tts', async (req, res) => {
 });
 
 app.post('/chat', async (req, res) => {
-  const { message, clientName, verifiedContext, includeAudio } = req.body || {};
+  const { message, clientName, verifiedContext, includeAudio, providerId } = req.body || {};
   if (!message?.trim()) {
     res.status(400).json({ error: 'Mensagem é obrigatória.' });
     return;
@@ -365,6 +374,7 @@ app.post('/chat', async (req, res) => {
     message: message.trim(),
     clientName: clientName || 'Cliente',
     verifiedContext: typeof verifiedContext === 'string' ? verifiedContext : '',
+    providerId: typeof providerId === 'string' ? providerId.trim() : '',
   });
   let audioBase64DataUrl = null;
   if (includeAudio) {

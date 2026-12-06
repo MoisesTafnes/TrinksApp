@@ -209,17 +209,18 @@ function createInitialLocalStore(): LocalStore {
   };
 }
 
-async function fetchLiveWppStatus(agentUrl?: string): Promise<Partial<WhatsAppAgentStatus> | null> {
+async function fetchLiveWppStatus(agentUrl?: string, providerId?: string): Promise<Partial<WhatsAppAgentStatus> | null> {
   const candidates = Array.from(
     new Set([agentUrl?.trim(), '/wpp-api'].filter((v): v is string => Boolean(v)))
   );
+  const suffix = providerId ? `/sessions/${encodeURIComponent(providerId)}/status` : '/status';
 
   for (const base of candidates) {
     const clean = base.replace(/\/$/, '');
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(`${clean}/status`, { signal: controller.signal });
+      const res = await fetch(`${clean}${suffix}`, { signal: controller.signal });
       clearTimeout(timeout);
       const ctype = res.headers.get('content-type') || '';
       if (res.ok && ctype.includes('application/json')) {
@@ -236,17 +237,19 @@ async function callLiveWppEndpoint(
   path: string,
   method: 'POST' | 'GET',
   body?: object,
-  agentUrl?: string
+  agentUrl?: string,
+  providerId?: string
 ): Promise<Partial<WhatsAppAgentStatus> | null> {
   const candidates = Array.from(
     new Set([agentUrl?.trim(), '/wpp-api'].filter((v): v is string => Boolean(v)))
   );
+  const resolvedPath = providerId ? `/sessions/${encodeURIComponent(providerId)}${path}` : path;
   for (const base of candidates) {
     const clean = base.replace(/\/$/, '');
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 4500);
-      const res = await fetch(`${clean}${path}`, {
+      const res = await fetch(`${clean}${resolvedPath}`, {
         method,
         headers: body ? { 'Content-Type': 'application/json' } : undefined,
         body: body ? JSON.stringify(body) : undefined,
@@ -581,7 +584,13 @@ export const backend = {
 
   async updateUserProfile(
     userId: string,
-    updates: { name?: string; phone?: string; avatar_url?: string }
+    updates: {
+      name?: string;
+      phone?: string;
+      avatar_url?: string;
+      provider_id?: string | null;
+      staff_tutorial_seen?: boolean;
+    }
   ): Promise<User> {
     if (userId.startsWith('sandbox-')) {
       const storageKey = `gendlez_sandbox_profile_${userId}`;
@@ -693,17 +702,147 @@ export const backend = {
   },
 
   // ---------------- CLINIC & CATALOG ----------------
-  async getClinic(): Promise<ClinicSettings> {
+  async resolveProviderIdBySlugOrId(slugOrId: string): Promise<string | null> {
+    const clean = (slugOrId || '').trim();
+    if (!clean) return null;
     if (isSupabaseConfigured && supabase) {
+      const { data: bySlug } = await supabase
+        .from('profiles')
+        .select('id, role')
+        .eq('space_slug', clean)
+        .in('role', ['admin', 'super_admin'])
+        .maybeSingle();
+      if (bySlug?.id) return bySlug.id;
+
+      if (/^[0-9a-f-]{36}$/i.test(clean)) {
+        const { data: byId } = await supabase
+          .from('profiles')
+          .select('id, role')
+          .eq('id', clean)
+          .in('role', ['admin', 'super_admin'])
+          .maybeSingle();
+        if (byId?.id) return byId.id;
+      }
+      return null;
+    }
+    const found = getLocalStore().profiles.find(
+      (p) => (p.role === 'admin' || p.role === 'super_admin') && (p.space_slug === clean || p.id === clean)
+    );
+    return found?.id || null;
+  },
+
+  async getClinic(providerId?: string): Promise<ClinicSettings> {
+    const buildBlankClinic = (ownerId: string): ClinicSettings => {
+      const cachedRaw = localStorage.getItem(`gendlez_clinic_override_${ownerId}`);
+      const cached = cachedRaw ? (JSON.parse(cachedRaw) as Partial<ClinicSettings>) : {};
+      return {
+        id: 0,
+        owner_id: ownerId,
+        name: cached.name || '',
+        address: cached.address || '',
+        google_maps_url: cached.google_maps_url || '',
+        latitude: cached.latitude ?? null,
+        longitude: cached.longitude ?? null,
+        provider_whatsapp: cached.provider_whatsapp || '',
+        provider_name: cached.provider_name || '',
+        open_hour: cached.open_hour || '08:00',
+        close_hour: cached.close_hour || '19:00',
+        theme_palette: cached.theme_palette || DEFAULT_THEME_PALETTE,
+        logo_url: cached.logo_url ?? null,
+        onboarding_completed: cached.onboarding_completed ?? false,
+        wpp_session_name: cached.wpp_session_name || `gendlez-${ownerId.slice(0, 8)}`,
+      };
+    };
+
+    if (isSupabaseConfigured && supabase) {
+      if (providerId) {
+        const { data: owned, error: ownedErr } = await supabase
+          .from('clinic_settings')
+          .select('*')
+          .eq('owner_id', providerId)
+          .maybeSingle();
+        if (!ownedErr && owned) {
+          return owned as ClinicSettings;
+        }
+        // Check legacy row id=1 ONLY if owned by this provider or if no owner_id column exists & provider is the first admin
+        const { data: legacy } = await supabase.from('clinic_settings').select('*').eq('id', 1).maybeSingle();
+        if (legacy && (legacy as any).owner_id === providerId) {
+          return legacy as ClinicSettings;
+        }
+        // Never leak Walkiane's studio to a different provider!
+        return buildBlankClinic(providerId);
+      }
+
       const { data, error } = await supabase.from('clinic_settings').select('*').eq('id', 1).single();
       if (error) throw new Error(error.message);
       return data as ClinicSettings;
     }
+
+    if (providerId) {
+      const store = getLocalStore();
+      if (store.clinic.owner_id === providerId || (!store.clinic.owner_id && providerId === 'admin-1')) {
+        return store.clinic;
+      }
+      return buildBlankClinic(providerId);
+    }
     return getLocalStore().clinic;
   },
 
-  async updateClinic(payload: Partial<ClinicSettings>): Promise<ClinicSettings> {
+  async updateClinic(payload: Partial<ClinicSettings>, providerId?: string): Promise<ClinicSettings> {
+    if (providerId) {
+      const prevRaw = localStorage.getItem(`gendlez_clinic_override_${providerId}`);
+      const prev = prevRaw ? (JSON.parse(prevRaw) as Partial<ClinicSettings>) : {};
+      localStorage.setItem(
+        `gendlez_clinic_override_${providerId}`,
+        JSON.stringify({ ...prev, ...payload, owner_id: providerId })
+      );
+    }
+
     if (isSupabaseConfigured && supabase) {
+      if (providerId) {
+        const { data: existing } = await supabase
+          .from('clinic_settings')
+          .select('id, owner_id')
+          .eq('owner_id', providerId)
+          .maybeSingle();
+
+        if (existing?.id) {
+          const { data, error } = await supabase
+            .from('clinic_settings')
+            .update(payload)
+            .eq('id', existing.id)
+            .select('*')
+            .maybeSingle();
+          if (!error && data) return data as ClinicSettings;
+        } else {
+          // Try inserting a new row for this provider (requires migration_v11.sql)
+          const insertRow = {
+            owner_id: providerId,
+            name: payload.name || 'Meu Estúdio',
+            address: payload.address || '',
+            google_maps_url: payload.google_maps_url || '',
+            latitude: payload.latitude ?? null,
+            longitude: payload.longitude ?? null,
+            provider_whatsapp: payload.provider_whatsapp || '',
+            provider_name: payload.provider_name || '',
+            open_hour: payload.open_hour || '08:00',
+            close_hour: payload.close_hour || '19:00',
+            theme_palette: payload.theme_palette || DEFAULT_THEME_PALETTE,
+            logo_url: payload.logo_url ?? null,
+            onboarding_completed: payload.onboarding_completed ?? false,
+            wpp_session_name: payload.wpp_session_name || `gendlez-${providerId.slice(0, 8)}`,
+          };
+          const { data, error } = await supabase
+            .from('clinic_settings')
+            .insert(insertRow)
+            .select('*')
+            .maybeSingle();
+          if (!error && data) return data as ClinicSettings;
+          // If migration_v11 hasn't been run yet, return isolated local cache without touching id=1
+          return { id: 0, ...insertRow, ...payload } as ClinicSettings;
+        }
+      }
+
       const { data, error } = await supabase
         .from('clinic_settings')
         .update(payload)
@@ -720,7 +859,7 @@ export const backend = {
           .maybeSingle();
         if (retry.error) throw new Error(retry.error.message);
         if (!retry.data) {
-          throw new Error('Permissão insuficiente para atualizar o fornecedor. Execute a migration_v10.sql no Supabase.');
+          throw new Error('Permissão insuficiente para atualizar o fornecedor. Execute a migration_v11.sql no Supabase.');
         }
         await this.logAction(null, {
           action: 'clinic.updated',
@@ -732,7 +871,7 @@ export const backend = {
       }
       if (error) throw new Error(error.message);
       if (!data) {
-        throw new Error('Permissão insuficiente para atualizar o fornecedor. Execute a migration_v10.sql no Supabase.');
+        throw new Error('Permissão insuficiente para atualizar o fornecedor. Execute a migration_v11.sql no Supabase.');
       }
       await this.logAction(null, {
         action: 'clinic.updated',
@@ -742,6 +881,11 @@ export const backend = {
       });
       return data as ClinicSettings;
     }
+
+    if (providerId) {
+      return this.getClinic(providerId);
+    }
+
     const store = getLocalStore();
     store.clinic = { ...store.clinic, ...payload };
     saveLocalStore(store);
@@ -754,26 +898,50 @@ export const backend = {
     return store.clinic;
   },
 
-  async getCategories(): Promise<Category[]> {
+  async getCategories(providerId?: string): Promise<Category[]> {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let query = supabase
         .from('categories')
         .select('*')
         .order('sort_order', { ascending: true })
         .order('id', { ascending: true });
+      if (providerId) {
+        query = query.eq('provider_id', providerId);
+      }
+      const { data, error } = await query;
+      if (error && providerId && /provider_id/i.test(error.message)) {
+        const retry = await supabase
+          .from('categories')
+          .select('*')
+          .order('sort_order', { ascending: true })
+          .order('id', { ascending: true });
+        if (retry.error) throw new Error(retry.error.message);
+        return (retry.data || []) as Category[];
+      }
       if (error) throw new Error(error.message);
       return (data || []) as Category[];
     }
     return [...getLocalStore().categories].sort((a, b) => a.sort_order - b.sort_order);
   },
 
-  async createCategory(payload: { name: string; description: string; color: string }): Promise<Category> {
+  async createCategory(payload: { name: string; description: string; color: string }, providerId?: string): Promise<Category> {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      const insertRow: Record<string, any> = { ...payload, sort_order: 10 };
+      if (providerId) insertRow.provider_id = providerId;
+      let { data, error } = await supabase
         .from('categories')
-        .insert({ ...payload, sort_order: 10 })
+        .insert(insertRow)
         .select('*')
         .single();
+      if (error && providerId && /provider_id/i.test(error.message)) {
+        const retry = await supabase
+          .from('categories')
+          .insert({ ...payload, sort_order: 10 })
+          .select('*')
+          .single();
+        data = retry.data;
+        error = retry.error;
+      }
       if (error) throw new Error(error.message);
       return data as Category;
     }
@@ -798,18 +966,49 @@ export const backend = {
     saveLocalStore(store);
   },
 
-  async getStaff(): Promise<StaffMember[]> {
+  async getStaff(providerId?: string): Promise<StaffMember[]> {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      let query = supabase
         .from('profiles')
-        .select('id, email, name, specialty, avatar_url, phone')
+        .select('id, email, name, specialty, avatar_url, phone, role, provider_id')
         .in('role', ['staff', 'admin', 'super_admin'])
         .order('name', { ascending: true });
-      if (error) throw new Error(error.message);
-      return (data || []) as StaffMember[];
+
+      const { data, error } = await query;
+      if (error) {
+        const fallback = await supabase
+          .from('profiles')
+          .select('id, email, name, specialty, avatar_url, phone, role')
+          .in('role', ['staff', 'admin', 'super_admin'])
+          .order('name', { ascending: true });
+        if (fallback.error) throw new Error(fallback.error.message);
+        const rows = (fallback.data || []) as any[];
+        return (providerId ? rows.filter((r) => r.id === providerId) : rows) as StaffMember[];
+      }
+
+      let filtered = (data || []) as any[];
+      if (providerId) {
+        filtered = filtered.filter((r) => r.id === providerId || r.provider_id === providerId);
+      }
+
+      // Attach service_ids from service_staff
+      const { data: links } = await supabase.from('service_staff').select('service_id, staff_id');
+      const linkMap = new Map<string, number[]>();
+      for (const row of links || []) {
+        const arr = linkMap.get(row.staff_id) || [];
+        arr.push(Number(row.service_id));
+        linkMap.set(row.staff_id, arr);
+      }
+
+      return filtered.map((r) => ({
+        ...r,
+        service_ids: linkMap.get(r.id) || [],
+      })) as StaffMember[];
     }
     return getLocalStore().profiles.filter(
-      (p) => p.role === 'staff' || p.role === 'admin' || p.role === 'super_admin'
+      (p) =>
+        (p.role === 'staff' || p.role === 'admin' || p.role === 'super_admin') &&
+        (!providerId || p.id === providerId || p.provider_id === providerId)
     );
   },
 
@@ -914,6 +1113,45 @@ export const backend = {
     });
   },
 
+  async setUserActive(userId: string, active: boolean): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('profiles').update({ active }).eq('id', userId);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    const store = getLocalStore();
+    const row = store.profiles.find((p) => p.id === userId);
+    if (row) {
+      row.active = active;
+      saveLocalStore(store);
+    }
+  },
+
+  async setUserBlocked(userId: string, blocked: boolean): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('profiles').update({ blocked }).eq('id', userId);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    const store = getLocalStore();
+    const row = store.profiles.find((p) => p.id === userId);
+    if (row) {
+      row.blocked = blocked;
+      saveLocalStore(store);
+    }
+  },
+
+  async deleteUserProfile(userId: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('profiles').delete().eq('id', userId);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    const store = getLocalStore();
+    store.profiles = store.profiles.filter((p) => p.id !== userId);
+    saveLocalStore(store);
+  },
+
   async upsertAccountByEmail(payload: {
     name: string;
     email: string;
@@ -982,19 +1220,47 @@ export const backend = {
     saveLocalStore(store);
   },
 
-  async createStaff(payload: {
-    name: string;
-    email: string;
-    phone: string;
-    specialty: string;
-  }): Promise<StaffMember> {
+  async createStaff(
+    payload: {
+      name: string;
+      email: string;
+      phone: string;
+      specialty: string;
+      service_ids?: number[];
+    },
+    providerId?: string
+  ): Promise<StaffMember> {
     const cleanEmail = payload.email.trim().toLowerCase();
     const avatar = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(payload.name)}&backgroundColor=059669`;
 
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
+      // Check if user already exists (e.g. already logged in as client)
+      const { data: existing } = await supabase
         .from('profiles')
-        .insert({
+        .select('id')
+        .ilike('email', cleanEmail)
+        .maybeSingle();
+
+      let staffRow: any = null;
+      if (existing?.id) {
+        const updatePayload: Record<string, any> = {
+          name: payload.name.trim(),
+          phone: payload.phone.trim(),
+          specialty: payload.specialty.trim() || 'Especialista',
+          role: 'staff',
+          staff_tutorial_seen: false,
+          ...(providerId ? { provider_id: providerId } : {}),
+        };
+        const { data, error } = await supabase
+          .from('profiles')
+          .update(updatePayload)
+          .eq('id', existing.id)
+          .select('id, email, name, specialty, avatar_url, phone, provider_id')
+          .single();
+        if (error) throw new Error(error.message);
+        staffRow = data;
+      } else {
+        const insertPayload: Record<string, any> = {
           email: cleanEmail,
           name: payload.name.trim(),
           phone: payload.phone.trim(),
@@ -1002,14 +1268,38 @@ export const backend = {
           avatar_url: avatar,
           role: 'staff',
           space_slug: makeSlug(payload.name, cleanEmail),
-        })
-        .select('id, email, name, specialty, avatar_url, phone')
-        .single();
-      if (error) throw new Error(error.message);
-      return data as StaffMember;
+          staff_tutorial_seen: false,
+          ...(providerId ? { provider_id: providerId } : {}),
+        };
+        const { data, error } = await supabase
+          .from('profiles')
+          .insert(insertPayload)
+          .select('id, email, name, specialty, avatar_url, phone, provider_id')
+          .single();
+        if (error) throw new Error(error.message);
+        staffRow = data;
+      }
+
+      if (payload.service_ids && staffRow?.id) {
+        await this.assignStaffServices(staffRow.id, payload.service_ids);
+      }
+      return { ...(staffRow as StaffMember), service_ids: payload.service_ids || [] };
     }
 
     const store = getLocalStore();
+    const existingLocal = store.profiles.find((p) => p.email.toLowerCase() === cleanEmail);
+    if (existingLocal) {
+      existingLocal.name = payload.name.trim();
+      existingLocal.phone = payload.phone.trim();
+      existingLocal.specialty = payload.specialty.trim() || 'Especialista';
+      existingLocal.role = 'staff';
+      existingLocal.provider_id = providerId || existingLocal.provider_id;
+      existingLocal.staff_tutorial_seen = false;
+      saveLocalStore(store);
+      if (payload.service_ids) await this.assignStaffServices(existingLocal.id, payload.service_ids);
+      return { ...existingLocal, service_ids: payload.service_ids || [] };
+    }
+
     const staff: User = {
       id: `staff-${++store.nextId}`,
       email: cleanEmail,
@@ -1018,28 +1308,116 @@ export const backend = {
       specialty: payload.specialty.trim() || 'Especialista',
       avatar_url: avatar,
       role: 'staff',
+      provider_id: providerId || null,
+      staff_tutorial_seen: false,
       space_slug: makeSlug(payload.name, cleanEmail),
       created_at: new Date().toISOString(),
     };
     store.profiles.push(staff);
     saveLocalStore(store);
-    return staff;
+    if (payload.service_ids) await this.assignStaffServices(staff.id, payload.service_ids);
+    return { ...staff, service_ids: payload.service_ids || [] };
   },
 
-  async getServices(): Promise<Service[]> {
+  async assignStaffServices(staffId: string, serviceIds: number[]): Promise<void> {
+    const cleanIds = Array.from(new Set((serviceIds || []).map(Number).filter((n) => n > 0)));
     if (isSupabaseConfigured && supabase) {
+      await supabase.from('service_staff').delete().eq('staff_id', staffId);
+      if (cleanIds.length > 0) {
+        const { error } = await supabase
+          .from('service_staff')
+          .insert(cleanIds.map((sid) => ({ service_id: sid, staff_id: staffId })));
+        if (error) throw new Error(error.message);
+      }
+      return;
+    }
+    const store = getLocalStore();
+    for (const svc of store.services) {
+      const has = cleanIds.includes(svc.id);
+      const exists = svc.staff_ids.includes(staffId);
+      if (has && !exists) svc.staff_ids.push(staffId);
+      if (!has && exists) svc.staff_ids = svc.staff_ids.filter((id) => id !== staffId);
+    }
+    saveLocalStore(store);
+  },
+
+  async promoteClientToStaff(
+    clientId: string,
+    providerId: string,
+    specialty: string,
+    serviceIds: number[]
+  ): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          role: 'staff',
+          provider_id: providerId,
+          specialty: specialty.trim() || 'Profissional',
+          staff_tutorial_seen: false,
+        })
+        .eq('id', clientId);
+      if (error) throw new Error(error.message);
+      await this.assignStaffServices(clientId, serviceIds);
+      return;
+    }
+    const store = getLocalStore();
+    const prof = store.profiles.find((p) => p.id === clientId);
+    if (!prof) throw new Error('Cliente não encontrado.');
+    prof.role = 'staff';
+    prof.provider_id = providerId;
+    prof.specialty = specialty.trim() || 'Profissional';
+    prof.staff_tutorial_seen = false;
+    saveLocalStore(store);
+    await this.assignStaffServices(clientId, serviceIds);
+  },
+
+  async removeStaffFromTeam(staffId: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from('service_staff').delete().eq('staff_id', staffId);
+      const { error } = await supabase
+        .from('profiles')
+        .update({ role: 'client', provider_id: null, specialty: '' })
+        .eq('id', staffId);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    const store = getLocalStore();
+    const prof = store.profiles.find((p) => p.id === staffId);
+    if (prof) {
+      prof.role = 'client';
+      prof.provider_id = null;
+      prof.specialty = '';
+    }
+    for (const svc of store.services) {
+      svc.staff_ids = svc.staff_ids.filter((id) => id !== staffId);
+    }
+    saveLocalStore(store);
+  },
+
+  async getServices(providerId?: string): Promise<Service[]> {
+    if (isSupabaseConfigured && supabase) {
+      let query = supabase
+        .from('services')
+        .select(
+          `*,
+           categories(name, color),
+           service_staff(profiles(id, email, name, specialty, avatar_url, phone))`
+        )
+        .eq('active', true)
+        .order('id', { ascending: true });
+      if (providerId) {
+        query = query.eq('provider_id', providerId);
+      }
+
       const [{ data, error }, fallbackStaff] = await Promise.all([
-        supabase
-          .from('services')
-          .select(
-            `*,
-             categories(name, color),
-             service_staff(profiles(id, email, name, specialty, avatar_url, phone))`
-          )
-          .eq('active', true)
-          .order('id', { ascending: true }),
-        this.getStaff().catch(() => [] as StaffMember[]),
+        query,
+        this.getStaff(providerId).catch(() => [] as StaffMember[]),
       ]);
+      if (error && providerId && /provider_id/i.test(error.message)) {
+        // migration_v11 not yet run: never leak Walkiane's services to a new provider
+        return [];
+      }
       if (error) throw new Error(error.message);
 
       return (data || []).map((row: any) => {
@@ -1063,9 +1441,11 @@ export const backend = {
     }
 
     const store = getLocalStore();
-    const fallbackStaff = store.profiles.filter((p) => p.role === 'staff' || p.role === 'admin');
+    const fallbackStaff = store.profiles.filter(
+      (p) => (p.role === 'staff' || p.role === 'admin') && (!providerId || p.id === providerId || p.provider_id === providerId)
+    );
     return store.services
-      .filter((s) => s.active)
+      .filter((s: any) => s.active && (!providerId || s.provider_id === providerId))
       .map((s) => {
         const cat = store.categories.find((c) => c.id === s.category_id);
         const linkedStaff = store.profiles.filter(
@@ -1113,7 +1493,8 @@ export const backend = {
       requires_payment: boolean;
       photos: string[];
       staff_ids: string[];
-    }
+    },
+    providerId?: string
   ): Promise<void> {
     const cleanPhotos = (payload.photos || []).map((p) => p.trim()).filter(Boolean);
 
@@ -1136,19 +1517,21 @@ export const backend = {
         if (error) throw new Error(error.message);
         await supabase.from('service_staff').delete().eq('service_id', serviceId);
       } else {
+        const insertRow: Record<string, any> = {
+          name: payload.name,
+          description: payload.description,
+          category_id: payload.category_id,
+          price_cents: payload.is_evaluation ? 0 : payload.price_cents,
+          duration_minutes: payload.duration_minutes,
+          is_evaluation: payload.is_evaluation,
+          requires_payment: !payload.is_evaluation,
+          photos: cleanPhotos,
+          active: true,
+          ...(providerId ? { provider_id: providerId } : {}),
+        };
         const { data, error } = await supabase
           .from('services')
-          .insert({
-            name: payload.name,
-            description: payload.description,
-            category_id: payload.category_id,
-            price_cents: payload.is_evaluation ? 0 : payload.price_cents,
-            duration_minutes: payload.duration_minutes,
-            is_evaluation: payload.is_evaluation,
-            requires_payment: !payload.is_evaluation,
-            photos: cleanPhotos,
-            active: true,
-          })
+          .insert(insertRow)
           .select('id')
           .single();
         if (error) throw new Error(error.message);
@@ -1288,7 +1671,7 @@ export const backend = {
   },
 
   // ---------------- APPOINTMENTS ----------------
-  async getAppointments(user: User): Promise<Appointment[]> {
+  async getAppointments(user: User, providerId?: string): Promise<Appointment[]> {
     if (isSupabaseConfigured && supabase) {
       let query = supabase
         .from('appointments')
@@ -1304,9 +1687,19 @@ export const backend = {
 
       if (user.role === 'client') {
         query = query.eq('client_id', user.id);
+      } else if (user.role === 'staff') {
+        query = query.eq('staff_id', user.id);
+      } else if (user.role === 'admin') {
+        query = query.eq('provider_id', providerId || user.id);
+      } else if (providerId) {
+        query = query.eq('provider_id', providerId);
       }
 
-      const [{ data, error }, clinic] = await Promise.all([query, this.getClinic()]);
+      const [{ data, error }, clinic] = await Promise.all([query, this.getClinic(providerId || (user.role === 'admin' ? user.id : user.provider_id || undefined))]);
+      if (error && /provider_id/i.test(error.message)) {
+        // migration_v11 not yet run: only return empty for non-legacy admins so Walkiane's appointments don't leak
+        return [];
+      }
       if (error) throw new Error(error.message);
 
       return (data || []).map((row: any) => ({
@@ -2023,7 +2416,7 @@ export const backend = {
   },
 
   // ---------------- WPPCONNECT REAL AGENT & AUDIO ----------------
-  async getWhatsAppAgentStatus(): Promise<WhatsAppAgentStatus> {
+  async getWhatsAppAgentStatus(providerId?: string): Promise<WhatsAppAgentStatus> {
     let base: WhatsAppAgentStatus = {
       id: 1,
       status: 'disconnected',
@@ -2041,14 +2434,12 @@ export const backend = {
     };
 
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
-        .from('whatsapp_agent_status')
-        .select('*')
-        .eq('id', 1)
-        .maybeSingle();
+      let query = supabase.from('whatsapp_agent_status').select('*');
+      query = providerId ? query.eq('provider_id', providerId) : query.eq('id', 1);
+      const { data, error } = await query.maybeSingle();
       if (!error && data) {
         base = data as WhatsAppAgentStatus;
-      } else if (error) {
+      } else if (error && !/provider_id/i.test(error.message)) {
         base.last_error = error.message;
       }
     } else {
@@ -2061,7 +2452,7 @@ export const backend = {
     }
 
     // Consulta ao vivo o container WPPConnect (/wpp-api ou agent_url) para garantir QR Code imediato
-    const live = await fetchLiveWppStatus(base.agent_url);
+    const live = await fetchLiveWppStatus(base.agent_url, providerId);
     if (live) {
       base = {
         ...base,
@@ -2084,11 +2475,12 @@ export const backend = {
   },
 
   async updateWhatsAppAgentConfig(
-    patch: Partial<Pick<WhatsAppAgentStatus, 'voice_enabled' | 'voice_name' | 'agent_url'>>
+    patch: Partial<Pick<WhatsAppAgentStatus, 'voice_enabled' | 'voice_name' | 'agent_url'>>,
+    providerId?: string
   ): Promise<WhatsAppAgentStatus> {
-    await callLiveWppEndpoint('/config', 'POST', patch, patch.agent_url);
+    await callLiveWppEndpoint('/config', 'POST', patch, patch.agent_url, providerId);
 
-    if (isSupabaseConfigured && supabase) {
+    if (isSupabaseConfigured && supabase && !providerId) {
       const { data, error } = await supabase
         .from('whatsapp_agent_status')
         .update({ ...patch, updated_at: new Date().toISOString() })
@@ -2111,12 +2503,49 @@ export const backend = {
 
   async requestWhatsAppAgentAction(
     action: 'connect' | 'disconnect' | 'restart',
-    directAgentUrl?: string
+    directAgentUrl?: string,
+    providerId?: string
   ): Promise<WhatsAppAgentStatus> {
-    const live = await callLiveWppEndpoint(`/${action}`, 'POST', undefined, directAgentUrl);
+    const live = await callLiveWppEndpoint(`/${action}`, 'POST', undefined, directAgentUrl, providerId);
 
     if (isSupabaseConfigured && supabase) {
       const nextStatus = live?.status || (action === 'disconnect' ? 'disconnected' : 'starting');
+      if (providerId) {
+        const { data: existing } = await supabase
+          .from('whatsapp_agent_status')
+          .select('id')
+          .eq('provider_id', providerId)
+          .maybeSingle();
+        if (existing?.id) {
+          const { data } = await supabase
+            .from('whatsapp_agent_status')
+            .update({
+              requested_action: live ? 'none' : action,
+              status: nextStatus,
+              ...(action === 'disconnect' ? { qr_code_base64: null, connected_phone: '' } : {}),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', existing.id)
+            .select('*')
+            .maybeSingle();
+          if (data) return { ...(data as WhatsAppAgentStatus), ...(live || {}) };
+        }
+        return {
+          id: 0,
+          status: nextStatus as WhatsAppAgentStatus['status'],
+          qr_code_base64: live?.qr_code_base64 ?? null,
+          qr_updated_at: live?.qr_updated_at ?? null,
+          connected_phone: live?.connected_phone ?? '',
+          connected_name: live?.connected_name ?? '',
+          connected_at: live?.connected_at ?? null,
+          voice_enabled: true,
+          voice_name: 'pt-BR-FranciscaNeural',
+          agent_url: '/wpp-api',
+          requested_action: 'none',
+          last_error: live?.last_error ?? '',
+          updated_at: new Date().toISOString(),
+        };
+      }
       const { data, error } = await supabase
         .from('whatsapp_agent_status')
         .update({
@@ -2512,15 +2941,22 @@ export const backend = {
     saveLocalStore(store);
   },
 
-  async getEvents(user: User | null): Promise<StudioEvent[]> {
+  async getEvents(user: User | null, providerId?: string): Promise<StudioEvent[]> {
     if (isSupabaseConfigured && supabase) {
       try {
+        let evQuery = supabase.from('studio_events').select('*').eq('active', true).order('event_date', { ascending: true });
+        if (providerId) {
+          evQuery = evQuery.eq('provider_id', providerId);
+        }
         const [{ data: rows, error }, { data: regs }] = await Promise.all([
-          supabase.from('studio_events').select('*').eq('active', true).order('event_date', { ascending: true }),
+          evQuery,
           user
             ? supabase.from('event_registrations').select('event_id, user_id')
             : Promise.resolve({ data: [] as Array<{ event_id: number; user_id: string }> }),
         ]);
+        if (error && providerId && /provider_id/i.test(error.message)) {
+          return [];
+        }
         if (!error && rows) {
           const regList = (regs || []) as Array<{ event_id: number; user_id: string }>;
           return rows.map((row: any) => {
@@ -2670,14 +3106,21 @@ export const backend = {
   },
 
   // ---------------- PRODUTOS & PEDIDOS ----------------
-  async getProducts(): Promise<Product[]> {
+  async getProducts(providerId?: string): Promise<Product[]> {
     if (isSupabaseConfigured && supabase) {
       try {
-        const { data, error } = await supabase
+        let query = supabase
           .from('products')
           .select('*')
           .eq('active', true)
           .order('id', { ascending: false });
+        if (providerId) {
+          query = query.eq('provider_id', providerId);
+        }
+        const { data, error } = await query;
+        if (error && providerId && /provider_id/i.test(error.message)) {
+          return [];
+        }
         if (!error && data) {
           return data.map((row: any) => ({
             ...row,

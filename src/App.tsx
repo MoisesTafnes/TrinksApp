@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ArrowUp,
   BarChart3,
   Building2,
   Calendar,
@@ -14,6 +15,8 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { AdminPanel, ProfileAvatarPicker } from './features/admin/AdminPanel';
+import { ProviderOnboardingModal } from './features/admin/ProviderOnboardingModal';
+import { StaffTutorialModal } from './features/admin/StaffTutorialModal';
 import { AppointmentsList } from './features/appointments/AppointmentsList';
 import { EvaluationActionModal } from './features/appointments/EvaluationActionModal';
 import { ProcedurePhotosModal } from './features/appointments/ProcedurePhotosModal';
@@ -86,6 +89,13 @@ export default function App() {
     }
   });
   const [copiedProviderLink, setCopiedProviderLink] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setShowScrollTop(window.scrollY > 220);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const enterSandbox = (role: 'admin' | 'client') => {
     const id = `sandbox-${role}`;
@@ -127,52 +137,81 @@ export default function App() {
     }
   }, []);
 
-  const loadCatalog = useCallback(async () => {
-    const [cl, cats, svcs, st, prods] = await Promise.all([
-      backend.getClinic(),
-      backend.getCategories(),
-      backend.getServices(),
-      backend.getStaff(),
-      backend.getProducts(),
-    ]);
-    setClinic(cl);
-    applyThemePalette(cl.theme_palette || loadCachedTheme());
-    setCategories(cats);
-    setServices(svcs);
-    setStaff(st);
-    setProducts(prods);
-  }, []);
+  const resolveProviderScope = useCallback(
+    async (activeUser: User | null): Promise<string | undefined> => {
+      if (activeUser?.role === 'admin') return activeUser.id;
+      if (activeUser?.role === 'staff') return activeUser.provider_id || undefined;
+      if (activeUser?.role === 'super_admin') return selectedProviderId || undefined;
+      if (boundProviderSlug) {
+        const resolved = await backend.resolveProviderIdBySlugOrId(boundProviderSlug).catch(() => null);
+        if (resolved) return resolved;
+      }
+      return activeUser?.provider_id || undefined;
+    },
+    [boundProviderSlug, selectedProviderId]
+  );
 
-  const loadAppointments = useCallback(async (activeUser: User | null) => {
-    if (!activeUser) {
-      setAppointments([]);
-      setEvents([]);
-      setProductOrders([]);
-      return;
-    }
-    try {
-      const [list, evs, orders] = await Promise.all([
-        backend.getAppointments(activeUser),
-        backend.getEvents(activeUser),
-        backend.getProductOrders(activeUser),
+  const loadCatalog = useCallback(
+    async (explicitProviderId?: string) => {
+      const pid = explicitProviderId ?? (await resolveProviderScope(user));
+      const [cl, cats, svcs, st, prods] = await Promise.all([
+        backend.getClinic(pid),
+        backend.getCategories(pid),
+        backend.getServices(pid),
+        backend.getStaff(pid),
+        backend.getProducts(pid),
       ]);
-      setAppointments(list);
-      setEvents(evs);
-      setProductOrders(orders);
-    } catch {
-      setAppointments([]);
-      setEvents([]);
-      setProductOrders([]);
-    }
-  }, []);
+      setClinic(cl);
+      applyThemePalette(cl.theme_palette || loadCachedTheme());
+      setCategories(cats);
+      setServices(svcs);
+      setStaff(st);
+      setProducts(prods);
+    },
+    [resolveProviderScope, user]
+  );
+
+  const loadAppointments = useCallback(
+    async (activeUser: User | null, explicitProviderId?: string) => {
+      if (!activeUser) {
+        setAppointments([]);
+        setEvents([]);
+        setProductOrders([]);
+        return;
+      }
+      try {
+        const pid = explicitProviderId ?? (await resolveProviderScope(activeUser));
+        const [list, evs, orders] = await Promise.all([
+          backend.getAppointments(activeUser, pid),
+          backend.getEvents(activeUser, pid),
+          backend.getProductOrders(activeUser),
+        ]);
+        setAppointments(list);
+        setEvents(evs);
+        setProductOrders(orders);
+      } catch {
+        setAppointments([]);
+        setEvents([]);
+        setProductOrders([]);
+      }
+    },
+    [resolveProviderScope]
+  );
 
   useEffect(() => {
-    Promise.all([backend.getCurrentUser().catch(() => null), loadCatalog().catch(() => undefined)]).then(
-      ([currentUser]) => {
+    backend
+      .getCurrentUser()
+      .catch(() => null)
+      .then(async (currentUser) => {
+        const pid = await resolveProviderScope(currentUser);
+        if (currentUser && currentUser.role === 'client' && pid && currentUser.provider_id !== pid) {
+          backend.updateUserProfile(currentUser.id, { provider_id: pid }).catch(() => undefined);
+          currentUser.provider_id = pid;
+        }
         setUser(currentUser);
+        await loadCatalog(pid).catch(() => undefined);
         setAuthLoaded(true);
-      }
-    );
+      });
 
     if (supabase) {
       let lastLoggedSessionUserId = '';
@@ -197,7 +236,11 @@ export default function App() {
   }, [loadCatalog]);
 
   useEffect(() => {
-    loadAppointments(user);
+    if (!authLoaded) return;
+    resolveProviderScope(user).then((pid) => {
+      loadCatalog(pid).catch(() => undefined);
+      loadAppointments(user, pid);
+    });
     if (user?.phone) setPhoneInput(user.phone);
     if (user && isSuperAdminRole(user.role)) {
       backend
@@ -209,7 +252,7 @@ export default function App() {
         })
         .catch(() => undefined);
     }
-  }, [user?.id, loadAppointments]);
+  }, [user?.id, user?.role, authLoaded, selectedProviderId, loadAppointments, loadCatalog, resolveProviderScope]);
 
   const handleLogout = async () => {
     await backend.signOut();
@@ -271,6 +314,26 @@ export default function App() {
 
   const effectiveUser: User =
     sandboxRole && isSuperAdminRole(user.role) && sandboxUser ? sandboxUser : user;
+
+  if (!isSuperAdminRole(effectiveUser.role) && (effectiveUser.blocked || effectiveUser.active === false)) {
+    return (
+      <div className="login-wrap items-center justify-center p-6">
+        <div className="w-full max-w-[380px] rounded-[24px] border bg-white p-6 text-center space-y-4 shadow-xl" style={{ borderColor: 'var(--border)' }}>
+          <h2 className="text-lg font-extrabold text-rose-700">Acesso Suspenso</h2>
+          <p className="text-xs opacity-75">
+            Sua conta foi {effectiveUser.blocked ? 'bloqueada pelo estabelecimento' : 'desativada'}. Entre em contato com o suporte ou com o responsável pelo estúdio.
+          </p>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-bold text-rose-700"
+          >
+            Sair da conta
+          </button>
+        </div>
+      </div>
+    );
+  }
   const handleEffectiveUserUpdated = (updated: User) => {
     if (sandboxRole && isSuperAdminRole(user.role)) {
       setSandboxUser(updated);
@@ -755,14 +818,12 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-2xl text-[9px] font-semibold transition"
-                style={
-                  active
-                    ? { backgroundColor: '#A87651', color: '#fff' }
-                    : { color: '#64748B' }
-                }
+                className="flex flex-col items-center justify-center gap-0.5 py-2 px-0.5 text-[10px] font-semibold transition"
+                style={{
+                  color: active ? 'var(--brand-accent, #A87651)' : '#64748B',
+                }}
               >
-                <Icon className="h-[17px] w-[17px]" />
+                <Icon className="h-[23px] w-[23px]" strokeWidth={active ? 2.4 : 1.8} />
                 <span className="leading-tight whitespace-nowrap">{item.label}</span>
               </button>
             );
@@ -802,6 +863,47 @@ export default function App() {
             await loadAppointments(user);
           }}
         />
+      )}
+
+      {effectiveUser.role === 'admin' && !clinic.onboarding_completed && (
+        <ProviderOnboardingModal
+          user={effectiveUser}
+          clinic={clinic}
+          categories={categories}
+          services={services}
+          onCompleted={async () => {
+            await loadCatalog(effectiveUser.id);
+          }}
+        />
+      )}
+
+      {effectiveUser.role === 'staff' &&
+        !effectiveUser.staff_tutorial_seen &&
+        !localStorage.getItem(`gendlez_staff_tutorial_seen_${effectiveUser.id}`) && (
+          <StaffTutorialModal
+            user={effectiveUser}
+            clinicName={clinic.name}
+            onCompleted={(updated) => {
+              setUser(updated);
+            }}
+          />
+        )}
+
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="Voltar ao topo"
+          title="Voltar ao topo"
+          className="fixed bottom-20 right-4 z-40 h-9 w-9 rounded-full border shadow-lg flex items-center justify-center transition hover:scale-105 active:scale-95"
+          style={{
+            backgroundColor: 'var(--brand-dark)',
+            color: '#fff',
+            borderColor: 'rgba(255,255,255,0.2)',
+          }}
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
       )}
     </>
   );

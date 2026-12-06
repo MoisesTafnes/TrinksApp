@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Search, ShieldCheck, UserCheck, UserPlus, X } from 'lucide-react';
+import { Plus, PowerOff, RotateCcw, Search, ShieldCheck, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
 import { backend } from '../../infrastructure/backend';
 import { getRoleDisplayLabel, type User, type UserRole } from '../../domain/types';
 
@@ -91,6 +91,40 @@ export function SuperAdminPanel({ currentUser, onProfilesChanged }: SuperAdminPa
       if (onProfilesChanged) await onProfilesChanged();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao alterar perfil.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleActive = async (target: User) => {
+    const nextActive = target.active === false;
+    setBusyId(target.id);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      await backend.setUserActive(target.id, nextActive);
+      setStatusMsg(`${target.name} ${nextActive ? 'reativado(a)' : 'desativado(a)'} com sucesso.`);
+      await loadProfiles();
+      if (onProfilesChanged) await onProfilesChanged();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao atualizar status do usuário.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteUser = async (target: User) => {
+    if (!window.confirm(`Excluir permanentemente o usuário ${target.name} (${target.email})?`)) return;
+    setBusyId(target.id);
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      await backend.deleteUserProfile(target.id);
+      setStatusMsg(`${target.name} excluído(a) com sucesso.`);
+      await loadProfiles();
+      if (onProfilesChanged) await onProfilesChanged();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao excluir usuário. Se houver agendamentos vinculados, use Desativar.');
     } finally {
       setBusyId(null);
     }
@@ -348,6 +382,38 @@ export function SuperAdminPanel({ currentUser, onProfilesChanged }: SuperAdminPa
                         </button>
                       </>
                     )}
+
+                    <button
+                      type="button"
+                      disabled={busyId === p.id}
+                      onClick={() => handleToggleActive(p)}
+                      className="rounded-xl border bg-white px-2.5 py-2 text-[11px] font-bold inline-flex items-center gap-1"
+                      style={{ borderColor: 'var(--border)' }}
+                      title={p.active === false ? 'Reativar usuário' : 'Desativar usuário'}
+                    >
+                      {p.active === false ? (
+                        <>
+                          <RotateCcw className="h-3.5 w-3.5 text-emerald-600" />
+                          <span>Reativar</span>
+                        </>
+                      ) : (
+                        <>
+                          <PowerOff className="h-3.5 w-3.5 text-amber-600" />
+                          <span>Desativar</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busyId === p.id}
+                      onClick={() => handleDeleteUser(p)}
+                      className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] font-bold text-rose-700 inline-flex items-center gap-1"
+                      title="Excluir usuário"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Excluir</span>
+                    </button>
                   </div>
                 )}
               </article>

@@ -21,8 +21,11 @@ import {
   Save,
   Send,
   Settings2,
+  Share2,
   Sparkles,
   Trash2,
+  UserPlus,
+  Users,
   Volume2,
   X,
 } from 'lucide-react';
@@ -231,7 +234,6 @@ export function AdminPanel({
   const [errorMsg, setErrorMsg] = useState('');
 
   // Paletas & Preferências rápidas
-  const [showAllPalettes, setShowAllPalettes] = useState(false);
   const [requireUpfront, setRequireUpfront] = useState<boolean>(() => {
     try {
       return localStorage.getItem('wb_require_upfront_payment') !== 'false';
@@ -283,10 +285,19 @@ export function AdminPanel({
   const [catDesc, setCatDesc] = useState('');
   const [catColor, setCatColor] = useState('#C59B5F');
 
+  const ownerProviderId = user.role === 'admin' ? user.id : user.provider_id || undefined;
+
   const [stName, setStName] = useState('');
   const [stEmail, setStEmail] = useState('');
   const [stPhone, setStPhone] = useState('');
   const [stSpecialty, setStSpecialty] = useState('');
+  const [stServiceIds, setStServiceIds] = useState<number[]>([]);
+  const [teamProfiles, setTeamProfiles] = useState<User[]>([]);
+  const [editingStaffId, setEditingStaffId] = useState<string | null>(null);
+  const [editingStaffServices, setEditingStaffServices] = useState<number[]>([]);
+  const [promotingClient, setPromotingClient] = useState<User | null>(null);
+  const [promoteSpecialty, setPromoteSpecialty] = useState('');
+  const [promoteServiceIds, setPromoteServiceIds] = useState<number[]>([]);
 
   const [clName, setClName] = useState(clinic.name);
   const [clProvider, setClProvider] = useState(clinic.provider_name);
@@ -319,10 +330,21 @@ export function AdminPanel({
 
   const loadWppStatus = () => {
     backend
-      .getWhatsAppAgentStatus()
+      .getWhatsAppAgentStatus(ownerProviderId)
       .then((s) => setWppStatus(s))
       .catch(() => undefined);
   };
+
+  const loadTeamProfiles = () => {
+    backend
+      .getAllProfiles()
+      .then((list) => setTeamProfiles(list))
+      .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    loadTeamProfiles();
+  }, [staff.length]);
 
   useEffect(() => {
     loadWppStatus();
@@ -363,7 +385,7 @@ export function AdminPanel({
     setPalette(preset);
     applyThemePalette(preset);
     try {
-      await backend.updateClinic({ theme_palette: preset });
+      await backend.updateClinic({ theme_palette: preset }, ownerProviderId);
       await onRefreshAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar paleta.');
@@ -398,7 +420,7 @@ export function AdminPanel({
         name: clName.trim(),
         provider_name: clProvider.trim(),
         logo_url: clLogoUrl.trim() || null,
-      });
+      }, ownerProviderId);
       notify('Alterado com sucesso!');
       setIdentityFeedback('Alterado com sucesso!');
       setTimeout(() => setIdentityFeedback(''), 4000);
@@ -417,7 +439,7 @@ export function AdminPanel({
     try {
       const url = await backend.uploadServicePhoto(file);
       setClLogoUrl(url);
-      await backend.updateClinic({ logo_url: url });
+      await backend.updateClinic({ logo_url: url }, ownerProviderId);
       notify('Alterado com sucesso!');
       setIdentityFeedback('Alterado com sucesso!');
       setTimeout(() => setIdentityFeedback(''), 4000);
@@ -435,7 +457,7 @@ export function AdminPanel({
     setSavingBusinessWpp(true);
     setErrorMsg('');
     try {
-      await backend.updateClinic({ provider_whatsapp: clWhatsapp.trim() });
+      await backend.updateClinic({ provider_whatsapp: clWhatsapp.trim() }, ownerProviderId);
       notify('Alterado com sucesso!');
       setBusinessWppFeedback('Alterado com sucesso!');
       setTimeout(() => setBusinessWppFeedback(''), 4000);
@@ -461,7 +483,7 @@ export function AdminPanel({
     setWppBusy(true);
     setErrorMsg('');
     try {
-      const next = await backend.requestWhatsAppAgentAction(action, '/wpp-api');
+      const next = await backend.requestWhatsAppAgentAction(action, '/wpp-api', ownerProviderId);
       setWppStatus(next);
       if (action === 'disconnect') setShowWppPopover(false);
     } catch (err) {
@@ -577,7 +599,7 @@ export function AdminPanel({
   const handleSavePalette = async () => {
     setErrorMsg('');
     try {
-      await backend.updateClinic({ theme_palette: palette });
+      await backend.updateClinic({ theme_palette: palette }, ownerProviderId);
       applyThemePalette(palette);
       notify('Paleta salva no sistema completo!');
       await onRefreshAll();
@@ -645,7 +667,7 @@ export function AdminPanel({
         requires_payment: !svcIsEval,
         photos: svcPhotos,
         staff_ids: assignedStaff,
-      });
+      }, ownerProviderId);
       const msg = editingServiceId ? 'Serviço atualizado com sucesso!' : 'Serviço cadastrado com sucesso!';
       notify(msg);
       setServiceFeedback(msg);
@@ -672,7 +694,7 @@ export function AdminPanel({
     e.preventDefault();
     setErrorMsg('');
     try {
-      await backend.createCategory({ name: catName, description: catDesc, color: catColor });
+      await backend.createCategory({ name: catName, description: catDesc, color: catColor }, ownerProviderId);
       setCatName('');
       setCatDesc('');
       notify('Categoria criada!');
@@ -696,16 +718,70 @@ export function AdminPanel({
     e.preventDefault();
     setErrorMsg('');
     try {
-      await backend.createStaff({ name: stName, email: stEmail, phone: stPhone, specialty: stSpecialty });
+      await backend.createStaff(
+        { name: stName, email: stEmail, phone: stPhone, specialty: stSpecialty, service_ids: stServiceIds },
+        ownerProviderId
+      );
       setStName('');
       setStEmail('');
       setStPhone('');
       setStSpecialty('');
-      notify('Responsável cadastrado!');
+      setStServiceIds([]);
+      notify('Funcionário cadastrado e vinculado aos serviços!');
       await onRefreshAll();
+      loadTeamProfiles();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao cadastrar colaborador.');
     }
+  };
+
+  const handleSaveStaffServices = async (staffId: string) => {
+    setErrorMsg('');
+    try {
+      await backend.assignStaffServices(staffId, editingStaffServices);
+      setEditingStaffId(null);
+      notify('Serviços do profissional atualizados!');
+      await onRefreshAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao atualizar serviços.');
+    }
+  };
+
+  const handlePromoteClient = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!promotingClient || !ownerProviderId) return;
+    setErrorMsg('');
+    try {
+      await backend.promoteClientToStaff(
+        promotingClient.id,
+        ownerProviderId,
+        promoteSpecialty,
+        promoteServiceIds
+      );
+      setPromotingClient(null);
+      setPromoteSpecialty('');
+      setPromoteServiceIds([]);
+      notify(`${promotingClient.name} agora faz parte da sua equipe de profissionais!`);
+      await onRefreshAll();
+      loadTeamProfiles();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao promover cliente.');
+    }
+  };
+
+  const handleToggleStaffActive = async (member: User) => {
+    const nextActive = member.active === false;
+    await backend.setUserActive(member.id, nextActive);
+    notify(`${member.name} ${nextActive ? 'reativado(a)' : 'desativado(a)'}!`);
+    loadTeamProfiles();
+    await onRefreshAll();
+  };
+
+  const handleToggleClientBlocked = async (client: User) => {
+    const nextBlocked = !client.blocked;
+    await backend.setUserBlocked(client.id, nextBlocked);
+    notify(`${client.name} ${nextBlocked ? 'bloqueado(a)' : 'desbloqueado(a)'}!`);
+    loadTeamProfiles();
   };
 
   const handleSaveClinic = async (e: React.FormEvent) => {
@@ -721,7 +797,7 @@ export function AdminPanel({
         provider_whatsapp: clWhatsapp,
         open_hour: clOpen,
         close_hour: clClose,
-      });
+      }, ownerProviderId);
       notify('Dados da clínica e Google Maps atualizados!');
       await onRefreshAll();
     } catch (err) {
@@ -735,7 +811,6 @@ export function AdminPanel({
     loadAbandoned();
   };
 
-  const displayedPalettes = showAllPalettes ? THEME_PRESETS : THEME_PRESETS.slice(0, 3);
   const voiceEnabled = wppStatus?.voice_enabled ?? true;
   const isWppConnected = wppStatus?.status === 'connected';
   const staffOptions: Array<{ id: string; name: string }> =
@@ -750,31 +825,31 @@ export function AdminPanel({
       </header>
 
       {/* Link exclusivo do fornecedor para clientes */}
-      <div
-        className="rounded-[20px] border p-3.5 space-y-2"
+      <button
+        type="button"
+        onClick={async () => {
+          const url = `${window.location.origin}/?fornecedor=${encodeURIComponent(user.space_slug || user.id)}`;
+          if (navigator.share) {
+            try {
+              await navigator.share({
+                title: clinic.name || 'Agendamento',
+                text: `Agende seu horário em ${clinic.name || 'nosso estabelecimento'}:`,
+                url,
+              });
+              return;
+            } catch {
+              // fallback para clipboard
+            }
+          }
+          await navigator.clipboard?.writeText(url);
+          notify('Link do estabelecimento copiado!');
+        }}
+        className="w-full flex items-center justify-center gap-2 rounded-[20px] border px-4 py-3 text-xs font-bold transition hover:opacity-90"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <p className="text-[10.5px] font-extrabold uppercase tracking-wider opacity-60">
-          Seu Link Exclusivo para Clientes
-        </p>
-        <div className="flex items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2" style={{ borderColor: 'var(--border)' }}>
-          <span className="truncate font-mono text-[10.5px] opacity-75">
-            {`${window.location.origin}/?fornecedor=${encodeURIComponent(user.space_slug || user.id)}`}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              const url = `${window.location.origin}/?fornecedor=${encodeURIComponent(user.space_slug || user.id)}`;
-              navigator.clipboard?.writeText(url);
-              notify('Link exclusivo copiado!');
-            }}
-            className="shrink-0 rounded-lg px-2.5 py-1 text-[10.5px] font-bold text-white"
-            style={{ backgroundColor: 'var(--brand-dark)' }}
-          >
-            Copiar link
-          </button>
-        </div>
-      </div>
+        <Share2 className="h-4 w-4" style={{ color: 'var(--brand-accent)' }} />
+        <span>Compartilhar link do seu estabelecimento</span>
+      </button>
 
       {statusMsg && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800 text-center">
@@ -787,64 +862,51 @@ export function AdminPanel({
         </div>
       )}
 
-      {/* PALETA DA MARCA (3 principais + Ver mais cores) */}
+      {/* SELECIONAR COR DO SISTEMA (Menu lista limpo, sem códigos hex) */}
       <section className="space-y-2.5">
-        <p className="text-center text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
-          PALETA DA MARCA
-        </p>
-
-        <div className="space-y-2.5">
-          {displayedPalettes.map((preset) => {
-            const active = palette.preset_id === preset.preset_id;
-            return (
-              <button
-                key={preset.preset_id}
-                type="button"
-                onClick={() => handleSelectPresetPalette(preset)}
-                className="flex w-full items-center justify-between gap-3 rounded-[20px] border px-4 py-3.5 text-left transition"
-                style={{
-                  backgroundColor: 'var(--surface)',
-                  borderColor: active ? 'var(--brand-primary)' : 'var(--border)',
-                  borderWidth: active ? '1.5px' : '1px',
-                  boxShadow: active
-                    ? '0 4px 16px rgba(197, 155, 95, 0.14)'
-                    : '0 3px 12px rgba(20, 17, 15, 0.035)',
-                }}
-              >
-                <div className="min-w-0">
-                  <p className="text-[13.5px] font-extrabold truncate">{preset.name}</p>
-                  <p className="mt-0.5 text-[11px] font-medium uppercase opacity-55 tracking-wide">
-                    {preset.brand_dark} · {preset.brand_primary} · {preset.bg_color}
-                  </p>
-                </div>
-
-                <div className="flex items-center shrink-0">
-                  {[preset.brand_dark, preset.brand_primary, preset.bg_color].map((hex, idx) => (
-                    <span
-                      key={`${preset.preset_id}-sw-${idx}`}
-                      className="h-6 w-6 rounded-full border border-black/10 -ml-1 first:ml-0"
-                      style={{ backgroundColor: hex }}
-                    />
-                  ))}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {THEME_PRESETS.length > 3 && (
-          <div className="flex justify-center pt-0.5">
-            <button
-              type="button"
-              onClick={() => setShowAllPalettes((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-full border bg-white px-3.5 py-1 text-[11px] font-bold opacity-75 hover:opacity-100"
-              style={{ borderColor: 'var(--border)' }}
-            >
-              <Palette className="h-3 w-3" style={{ color: 'var(--brand-accent)' }} />
-              {showAllPalettes ? 'Mostrar menos cores' : `Ver mais cores (+${THEME_PRESETS.length - 3})`}
-            </button>
+        <div
+          className="rounded-[20px] border p-4 space-y-2.5"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+            boxShadow: '0 3px 12px rgba(20, 17, 15, 0.035)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="system-color-select" className="text-[13px] font-bold flex items-center gap-1.5">
+              <Palette className="h-4 w-4" style={{ color: 'var(--brand-accent)' }} />
+              Selecionar cor do sistema
+            </label>
+            <div className="flex items-center shrink-0">
+              {[palette.brand_dark, palette.brand_primary, palette.bg_color].map((hex, idx) => (
+                <span
+                  key={`active-sw-${idx}`}
+                  className="h-5 w-5 rounded-full border border-black/15 -ml-1 first:ml-0"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
           </div>
-        )}
+          <select
+            id="system-color-select"
+            value={palette.preset_id}
+            onChange={(e) => {
+              const chosen = THEME_PRESETS.find((p) => p.preset_id === e.target.value);
+              if (chosen) handleSelectPresetPalette(chosen);
+            }}
+            className="w-full rounded-xl border bg-white px-3 py-2.5 text-xs font-bold outline-none"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            {!THEME_PRESETS.some((p) => p.preset_id === palette.preset_id) && (
+              <option value={palette.preset_id}>{palette.name}</option>
+            )}
+            {THEME_PRESETS.map((preset) => (
+              <option key={preset.preset_id} value={preset.preset_id}>
+                {preset.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </section>
 
       {/* PREFERÊNCIAS (WhatsApp da empresa + switches) */}
@@ -1759,9 +1821,16 @@ export function AdminPanel({
             )}
 
             {tab === 'staff' && (
-              <div className="space-y-3">
+              <div className="space-y-4">
+                {/* Cadastrar Funcionário por E-mail + Serviços */}
                 <form onSubmit={handleCreateStaff} className="brand-card p-4 space-y-2.5">
-                  <h2 className="text-xs font-extrabold uppercase tracking-wider">Novo Responsável</h2>
+                  <div className="flex items-center gap-2">
+                    <UserPlus className="h-4 w-4" style={{ color: 'var(--brand-accent)' }} />
+                    <h2 className="text-xs font-extrabold uppercase tracking-wider">Adicionar Funcionário / Profissional</h2>
+                  </div>
+                  <p className="text-[11px] opacity-65">
+                    O funcionário entra com o mesmo link dos clientes usando o e-mail Google abaixo e vê apenas os agendamentos dele.
+                  </p>
                   <input
                     required
                     value={stName}
@@ -1775,7 +1844,7 @@ export function AdminPanel({
                     type="email"
                     value={stEmail}
                     onChange={(e) => setStEmail(e.target.value)}
-                    placeholder="E-mail Google"
+                    placeholder="E-mail Google do funcionário"
                     className="w-full rounded-xl border px-3 py-2 text-xs"
                     style={{ borderColor: 'var(--border)' }}
                   />
@@ -1787,32 +1856,228 @@ export function AdminPanel({
                     style={{ borderColor: 'var(--border)' }}
                   />
                   <input
+                    required
                     value={stSpecialty}
                     onChange={(e) => setStSpecialty(e.target.value)}
-                    placeholder="Especialidade"
+                    placeholder="Com o que trabalha (ex: Designer de Sobrancelhas)"
                     className="w-full rounded-xl border px-3 py-2 text-xs"
                     style={{ borderColor: 'var(--border)' }}
                   />
+
+                  {services.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <p className="text-[11px] font-bold">Serviços que este profissional realiza:</p>
+                      <div className="grid grid-cols-1 gap-1.5 max-h-36 overflow-y-auto rounded-xl border p-2.5" style={{ borderColor: 'var(--border)' }}>
+                        {services.map((svc) => {
+                          const checked = stServiceIds.includes(svc.id);
+                          return (
+                            <label key={svc.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  setStServiceIds((prev) =>
+                                    e.target.checked ? [...prev, svc.id] : prev.filter((id) => id !== svc.id)
+                                  );
+                                }}
+                              />
+                              <span className="truncate">{svc.name}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <button
                     type="submit"
                     className="brand-btn w-full rounded-xl py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5"
                   >
                     <Plus className="h-4 w-4" />
-                    Cadastrar Responsável
+                    Cadastrar Funcionário
                   </button>
                 </form>
 
-                {staff.map((st) => (
-                  <div key={st.id} className="brand-card p-3.5 flex items-center gap-3">
-                    <img src={st.avatar_url || ''} alt={st.name} className="h-9 w-9 rounded-full" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold truncate">{st.name}</p>
-                      <p className="text-[11px] opacity-65 truncate">
-                        {st.specialty} • {st.email}
+                {/* Lista de Funcionários da Equipe */}
+                <div className="space-y-2">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider opacity-60 flex items-center gap-1.5">
+                    <Users className="h-3.5 w-3.5" />
+                    Equipe ({staff.length})
+                  </p>
+                  {staff.map((st) => {
+                    const profRecord = teamProfiles.find((p) => p.id === st.id);
+                    const isSelf = st.id === user.id;
+                    const isInactive = profRecord?.active === false;
+                    const isEditing = editingStaffId === st.id;
+                    return (
+                      <div key={st.id} className="brand-card p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img src={st.avatar_url || ''} alt={st.name} className="h-9 w-9 rounded-full shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold truncate">
+                                {st.name} {isInactive && <span className="text-rose-600">(Desativado)</span>}
+                              </p>
+                              <p className="text-[11px] opacity-65 truncate">
+                                {st.specialty} • {st.email}
+                              </p>
+                            </div>
+                          </div>
+                          {!isSelf && (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isEditing) {
+                                    setEditingStaffId(null);
+                                  } else {
+                                    setEditingStaffId(st.id);
+                                    setEditingStaffServices(st.service_ids || []);
+                                  }
+                                }}
+                                className="rounded-lg border px-2 py-1 text-[10px] font-bold"
+                                style={{ borderColor: 'var(--border)' }}
+                              >
+                                Serviços
+                              </button>
+                              {profRecord && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleStaffActive(profRecord)}
+                                  className="rounded-lg border px-2 py-1 text-[10px] font-bold"
+                                  style={{ borderColor: 'var(--border)' }}
+                                >
+                                  {isInactive ? 'Reativar' : 'Desativar'}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {isEditing && (
+                          <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+                            <p className="text-[11px] font-bold">Marque os serviços que {st.name} realiza:</p>
+                            <div className="grid grid-cols-1 gap-1.5 max-h-36 overflow-y-auto">
+                              {services.map((svc) => (
+                                <label key={svc.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={editingStaffServices.includes(svc.id)}
+                                    onChange={(e) => {
+                                      setEditingStaffServices((prev) =>
+                                        e.target.checked ? [...prev, svc.id] : prev.filter((id) => id !== svc.id)
+                                      );
+                                    }}
+                                  />
+                                  <span className="truncate">{svc.name}</span>
+                                </label>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveStaffServices(st.id)}
+                              className="brand-btn w-full rounded-xl py-2 text-xs font-bold"
+                            >
+                              Salvar Serviços do Profissional
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Clientes que acessaram o link (Tornar Funcionário ou Bloquear) */}
+                {(() => {
+                  const clients = teamProfiles.filter(
+                    (p) => p.role === 'client' && (!p.provider_id || p.provider_id === ownerProviderId)
+                  );
+                  if (clients.length === 0) return null;
+                  return (
+                    <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+                      <p className="text-[11px] font-extrabold uppercase tracking-wider opacity-60">
+                        Clientes ({clients.length}) — Promover ou Bloquear
                       </p>
+                      {clients.map((cl) => (
+                        <div key={cl.id} className="brand-card p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold truncate">
+                                {cl.name} {cl.blocked && <span className="text-rose-600">(Bloqueado)</span>}
+                              </p>
+                              <p className="text-[10.5px] opacity-65 truncate">{cl.email}</p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPromotingClient(cl);
+                                  setPromoteSpecialty('');
+                                  setPromoteServiceIds([]);
+                                }}
+                                className="brand-btn rounded-lg px-2.5 py-1 text-[10px] font-bold"
+                              >
+                                Tornar Funcionário
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleClientBlocked(cl)}
+                                className="rounded-lg border px-2 py-1 text-[10px] font-bold"
+                                style={{ borderColor: 'var(--border)' }}
+                              >
+                                {cl.blocked ? 'Desbloquear' : 'Bloquear'}
+                              </button>
+                            </div>
+                          </div>
+
+                          {promotingClient?.id === cl.id && (
+                            <form onSubmit={handlePromoteClient} className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>
+                              <input
+                                required
+                                value={promoteSpecialty}
+                                onChange={(e) => setPromoteSpecialty(e.target.value)}
+                                placeholder="Com o que trabalha (ex: Esteticista)"
+                                className="w-full rounded-xl border px-3 py-2 text-xs"
+                                style={{ borderColor: 'var(--border)' }}
+                              />
+                              {services.length > 0 && (
+                                <div className="grid grid-cols-1 gap-1.5 max-h-32 overflow-y-auto rounded-xl border p-2" style={{ borderColor: 'var(--border)' }}>
+                                  {services.map((svc) => (
+                                    <label key={svc.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={promoteServiceIds.includes(svc.id)}
+                                        onChange={(e) => {
+                                          setPromoteServiceIds((prev) =>
+                                            e.target.checked ? [...prev, svc.id] : prev.filter((id) => id !== svc.id)
+                                          );
+                                        }}
+                                      />
+                                      <span className="truncate">{svc.name}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="flex gap-2">
+                                <button type="submit" className="brand-btn flex-1 rounded-xl py-2 text-xs font-bold">
+                                  Confirmar Funcionário
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setPromotingClient(null)}
+                                  className="rounded-xl border px-3 py-2 text-xs font-bold"
+                                  style={{ borderColor: 'var(--border)' }}
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      ))}
                     </div>
-                  </div>
-                ))}
+                  );
+                })()}
               </div>
             )}
 

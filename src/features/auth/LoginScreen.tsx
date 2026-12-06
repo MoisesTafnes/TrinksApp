@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, ShieldCheck, X } from 'lucide-react';
 import { backend } from '../../infrastructure/backend';
 import type { User } from '../../domain/types';
@@ -16,6 +16,39 @@ export function LoginScreen({ clinicName: _clinicName, boundProviderName, onAuth
   const { isInstalled, canNativePrompt, promptNativeInstall } = usePwaInstall();
   const [loadingProvider, setLoadingProvider] = useState<'google' | null>(null);
   const [error, setError] = useState('');
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const audio = new Audio('/gendlez-login-sound.mp3');
+    audio.volume = 0.7;
+    audioRef.current = audio;
+
+    let unlocked = false;
+    const tryPlay = () => {
+      if (unlocked) return;
+      audio
+        .play()
+        .then(() => {
+          unlocked = true;
+          window.removeEventListener('pointerdown', tryPlay);
+          window.removeEventListener('keydown', tryPlay);
+        })
+        .catch(() => {
+          // Navegador bloqueou autoplay sem interação; toca no primeiro toque/clique
+        });
+    };
+
+    tryPlay();
+    window.addEventListener('pointerdown', tryPlay, { passive: true });
+    window.addEventListener('keydown', tryPlay, { passive: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', tryPlay);
+      window.removeEventListener('keydown', tryPlay);
+      audio.pause();
+      audioRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -137,13 +170,29 @@ export function LoginScreen({ clinicName: _clinicName, boundProviderName, onAuth
               </span>
             </div>
           )}
-          {/* Logo Gendlez transparente grande */}
+          {/* Logo Gendlez transparente grande com estrelinha do G brilhando */}
           <div className="flex justify-center">
-            <img
-              src="/logo-gendlez-login.png"
-              alt="Gendlez"
-              className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_10px_24px_rgba(30,23,18,0.16)]"
-            />
+            <div className="relative inline-flex items-center justify-center">
+              <img
+                src="/logo-gendlez-login.png"
+                alt="Gendlez"
+                className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_10px_24px_rgba(30,23,18,0.16)]"
+              />
+              {/* Estrelinha brilhante posicionada sobre o detalhe superior do G */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[4%] left-[21%] h-6 w-6 flex items-center justify-center"
+              >
+                <span className="absolute inset-0 rounded-full bg-amber-300/60 blur-md animate-ping" />
+                <svg
+                  viewBox="0 0 24 24"
+                  className="relative h-5 w-5 text-amber-200 drop-shadow-[0_0_8px_rgba(251,191,36,0.95)] animate-pulse"
+                  fill="currentColor"
+                >
+                  <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
+                </svg>
+              </span>
+            </div>
           </div>
 
           <div className="space-y-2 text-center">

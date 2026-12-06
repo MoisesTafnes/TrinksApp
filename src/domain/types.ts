@@ -36,20 +36,30 @@ export interface User {
   role: UserRole;
   specialty: string;
   space_slug: string;
+  provider_id?: string | null;
+  staff_tutorial_seen?: boolean;
+  active?: boolean;
+  blocked?: boolean;
   created_at: string;
 }
 
 export interface ClinicSettings {
   id: number;
+  owner_id?: string | null;
+  slug?: string | null;
   name: string;
   address: string;
   google_maps_url: string;
+  latitude?: number | null;
+  longitude?: number | null;
   provider_whatsapp: string;
   provider_name: string;
   open_hour: string;
   close_hour: string;
   theme_palette?: ThemePalette | null;
   logo_url?: string | null;
+  onboarding_completed?: boolean;
+  wpp_session_name?: string | null;
 }
 
 export interface Category {
@@ -67,6 +77,8 @@ export interface StaffMember {
   specialty: string;
   avatar_url: string | null;
   phone: string;
+  provider_id?: string | null;
+  service_ids?: number[];
 }
 
 export interface Service {

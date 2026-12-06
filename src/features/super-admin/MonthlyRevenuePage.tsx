@@ -650,47 +650,138 @@ export function MonthlyRevenuePage({ appointments = [] }: MonthlyRevenuePageProp
             </div>
           ))}
         </div>
-        {/* Gráfico separado por prazo: 1 dia, 7 dias e 1 mês (PIX, Boleto e Cartão) */}
+        {/* Gráfico de Linhas por prazo: 1 dia, 7 dias e 1 mês (PIX, Boleto e Cartão) */}
         <div className="rounded-2xl bg-white border border-[#EAE0D5] p-3.5 space-y-3">
-          <div>
-            <p className="text-xs font-extrabold text-[#1E1712]">Faturamento por Prazo (1 dia · 7 dias · 1 mês)</p>
-            <p className="text-[10.5px] text-[#7A6B5E] mt-0.5">
-              Comparativo do total recebido via PIX, Boleto e Cartão incluindo sinais pagos de agendamentos.
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-extrabold text-[#1E1712]">Faturamento por Prazo (1 dia · 7 dias · 1 mês)</p>
+              <p className="text-[10.5px] text-[#7A6B5E] mt-0.5">
+                Evolução de recebimentos via PIX, Boleto e Cartão incluindo sinais pagos de agendamentos.
+              </p>
+            </div>
           </div>
 
-          <div className="space-y-3">
-            {horizonStats.windows.map((w) => {
-              const pixPct = Math.round((w.pix / horizonStats.maxTotal) * 100);
-              const boletoPct = Math.round((w.boleto / horizonStats.maxTotal) * 100);
-              const cardPct = Math.round((w.card / horizonStats.maxTotal) * 100);
-              return (
-                <div key={w.label} className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-[#1E1712]">
-                      {w.label} <span className="font-normal text-[#7A6B5E]">({w.desc})</span>
-                    </span>
-                    <span className="font-extrabold text-[#1E1712] tabular-nums">{formatMoney(w.total)}</span>
-                  </div>
-                  <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
-                    {w.pix > 0 && (
-                      <div style={{ width: `${Math.max(4, pixPct)}%`, backgroundColor: '#059669' }} title={`PIX: ${formatMoney(w.pix)}`} />
-                    )}
-                    {w.boleto > 0 && (
-                      <div style={{ width: `${Math.max(4, boletoPct)}%`, backgroundColor: '#D97706' }} title={`Boleto: ${formatMoney(w.boleto)}`} />
-                    )}
-                    {w.card > 0 && (
-                      <div style={{ width: `${Math.max(4, cardPct)}%`, backgroundColor: '#6366F1' }} title={`Cartão: ${formatMoney(w.card)}`} />
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-3 text-[10px] text-[#6E5F52]">
-                    <span>PIX: <strong>{formatMoney(w.pix)}</strong></span>
-                    <span>Boleto: <strong>{formatMoney(w.boleto)}</strong></span>
-                    <span>Cartão: <strong>{formatMoney(w.card)}</strong></span>
-                  </div>
-                </div>
+          <div className="w-full overflow-hidden">
+            {(() => {
+              const W = 320;
+              const H = 136;
+              const padX = 28;
+              const padY = 18;
+              const plotW = W - padX * 2;
+              const plotH = H - padY * 2;
+              const maxVal = Math.max(
+                1,
+                ...horizonStats.windows.flatMap((w) => [w.pix, w.boleto, w.card])
               );
-            })}
+              const xs = horizonStats.windows.map((_, i) =>
+                horizonStats.windows.length <= 1 ? padX : padX + (i * plotW) / (horizonStats.windows.length - 1)
+              );
+              const yFor = (val: number) => padY + plotH - (val / maxVal) * plotH;
+
+              const series = [
+                { key: 'pix', label: 'PIX', color: '#059669', values: horizonStats.windows.map((w) => w.pix) },
+                { key: 'boleto', label: 'Boleto', color: '#D97706', values: horizonStats.windows.map((w) => w.boleto) },
+                { key: 'card', label: 'Cartão', color: '#6366F1', values: horizonStats.windows.map((w) => w.card) },
+              ];
+
+              const baselineY = padY + plotH;
+              const buildSmoothPath = (pts: Array<{ x: number; y: number }>) => {
+                if (pts.length === 0) return '';
+                if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+                let d = `M ${pts[0].x} ${pts[0].y}`;
+                for (let i = 0; i < pts.length - 1; i++) {
+                  const p0 = pts[i];
+                  const p1 = pts[i + 1];
+                  const cx = (p0.x + p1.x) / 2;
+                  d += ` C ${cx} ${p0.y}, ${cx} ${p1.y}, ${p1.x} ${p1.y}`;
+                }
+                return d;
+              };
+
+              return (
+                <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-36 select-none">
+                  <defs>
+                    {series.map((s) => (
+                      <linearGradient key={`grad-${s.key}`} id={`area-grad-${s.key}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={s.color} stopOpacity="0.28" />
+                        <stop offset="100%" stopColor={s.color} stopOpacity="0.01" />
+                      </linearGradient>
+                    ))}
+                  </defs>
+
+                  {[0, 0.5, 1].map((ratio) => {
+                    const y = padY + plotH * (1 - ratio);
+                    return (
+                      <line
+                        key={ratio}
+                        x1={padX}
+                        x2={W - padX}
+                        y1={y}
+                        y2={y}
+                        stroke="#EFE7DE"
+                        strokeDasharray="3 3"
+                        strokeWidth="1"
+                      />
+                    );
+                  })}
+
+                  {series.map((s) => {
+                    const pts = s.values.map((v, idx) => ({ x: xs[idx], y: yFor(v) }));
+                    const lineD = buildSmoothPath(pts);
+                    const areaD = `${lineD} L ${pts[pts.length - 1].x} ${baselineY} L ${pts[0].x} ${baselineY} Z`;
+                    return (
+                      <g key={s.key}>
+                        <path d={areaD} fill={`url(#area-grad-${s.key})`} />
+                        <path
+                          d={lineD}
+                          fill="none"
+                          stroke={s.color}
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        {pts.map((pt, idx) => (
+                          <circle
+                            key={`${s.key}-${idx}`}
+                            cx={pt.x}
+                            cy={pt.y}
+                            r="3.8"
+                            fill="#FFFFFF"
+                            stroke={s.color}
+                            strokeWidth="2.3"
+                          />
+                        ))}
+                      </g>
+                    );
+                  })}
+
+                  {horizonStats.windows.map((w, idx) => (
+                    <text
+                      key={w.label}
+                      x={xs[idx]}
+                      y={H - 3}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="700"
+                      fill="#6E5F52"
+                    >
+                      {w.label}
+                    </text>
+                  ))}
+                </svg>
+              );
+            })()}
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 pt-1 border-t border-[#F3ECE4]">
+            {horizonStats.windows.map((w) => (
+              <div key={w.label} className="rounded-xl bg-[#FAF6F1] p-2 space-y-0.5 text-[10px]">
+                <p className="font-extrabold text-[#1E1712]">{w.label}</p>
+                <p className="text-emerald-700 font-semibold">PIX: {formatMoney(w.pix)}</p>
+                <p className="text-amber-700 font-semibold">Boleto: {formatMoney(w.boleto)}</p>
+                <p className="text-indigo-700 font-semibold">Cartão: {formatMoney(w.card)}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>

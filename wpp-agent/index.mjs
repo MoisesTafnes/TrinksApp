@@ -806,6 +806,274 @@ app.post('/disconnect', async (_req, res) => {
   res.json({ ok: true, ...buildStatusPayload() });
 });
 
+// ---------------- MULTI-TENANT PER-PROVIDER SESSIONS ----------------
+const providerSessions = new Map();
+
+function getProviderState(providerId) {
+  const key = String(providerId || '').trim();
+  if (!providerSessions.has(key)) {
+    providerSessions.set(key, {
+      providerId: key,
+      sessionName: `gendlez-${key.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20)}`,
+      client: null,
+      starting: false,
+      status: 'disconnected',
+      qr: null,
+      qrUpdatedAt: null,
+      connectedPhone: '',
+      connectedName: '',
+      connectedAt: null,
+      voiceEnabled: true,
+      voiceName: process.env.WPP_VOICE_NAME || 'pt-BR-FranciscaNeural',
+      lastError: '',
+    });
+  }
+  return providerSessions.get(key);
+}
+
+function buildProviderPayload(st) {
+  return {
+    id: 1,
+    provider_id: st.providerId,
+    status: st.status,
+    qr_code_base64: st.qr,
+    qr_updated_at: st.qrUpdatedAt,
+    connected_phone: st.connectedPhone,
+    connected_name: st.connectedName,
+    connected_at: st.connectedAt,
+    voice_enabled: st.voiceEnabled,
+    voice_name: st.voiceName,
+    agent_url: '/wpp-api',
+    requested_action: 'none',
+    last_error: st.lastError,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+async function syncProviderStatusToDb(st) {
+  if (!supabase) return;
+  try {
+    await supabase
+      .from('whatsapp_agent_status')
+      .upsert(
+        {
+          provider_id: st.providerId,
+          session_name: st.sessionName,
+          status: st.status,
+          qr_code_base64: st.qr,
+          qr_updated_at: st.qrUpdatedAt,
+          connected_phone: st.connectedPhone,
+          connected_name: st.connectedName,
+          connected_at: st.connectedAt,
+          voice_enabled: st.voiceEnabled,
+          voice_name: st.voiceName,
+          last_error: st.lastError,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'provider_id' }
+      );
+  } catch {
+    // ignore if migration_v11 not yet applied
+  }
+}
+
+async function startProviderWppSession(providerId, resetTokens = false) {
+  const st = getProviderState(providerId);
+  if (st.starting) return;
+  st.starting = true;
+  st.status = 'starting';
+  st.lastError = '';
+  if (resetTokens) st.qr = null;
+  await syncProviderStatusToDb(st);
+
+  try {
+    if (st.client) {
+      try {
+        await st.client.close();
+      } catch {
+        // ignore
+      }
+      st.client = null;
+    }
+
+    const tokenRoot = path.join(process.cwd(), 'tokens');
+    fs.mkdirSync(tokenRoot, { recursive: true });
+    const tokenDir = path.join(tokenRoot, st.sessionName);
+    if (resetTokens && fs.existsSync(tokenDir)) {
+      fs.rmSync(tokenDir, { recursive: true, force: true });
+    }
+    if (fs.existsSync(tokenDir)) {
+      for (const lockName of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
+        try {
+          fs.rmSync(path.join(tokenDir, lockName), { force: true });
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    const puppeteerOptions = {
+      headless: HEADLESS,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--no-zygote',
+      ],
+    };
+    if (process.env.PUPPETEER_EXECUTABLE_PATH) {
+      puppeteerOptions.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
+    }
+
+    const client = await wppconnect.create({
+      session: st.sessionName,
+      folderNameToken: tokenRoot,
+      headless: HEADLESS,
+      logQR: true,
+      autoClose: 0,
+      disableWelcome: true,
+      updatesLog: false,
+      puppeteerOptions,
+      catchQR: async (base64Qr) => {
+        const normalized = normalizeQr(base64Qr);
+        if (normalized) {
+          st.qr = normalized;
+          st.status = 'qr_ready';
+          st.qrUpdatedAt = new Date().toISOString();
+          st.lastError = '';
+          await syncProviderStatusToDb(st);
+        }
+      },
+      statusFind: async (statusSession) => {
+        const raw = String(statusSession || '').toLowerCase();
+        if (['islogged', 'inchat', 'qrreadsuccess', 'chatsavailable'].some((k) => raw.includes(k))) {
+          st.status = 'connected';
+          st.qr = null;
+          st.connectedAt = st.connectedAt || new Date().toISOString();
+          await syncProviderStatusToDb(st);
+        } else if (['notlogged', 'desconnectedmobile', 'browserclose'].some((k) => raw.includes(k))) {
+          st.status = 'disconnected';
+          await syncProviderStatusToDb(st);
+        }
+      },
+    });
+
+    st.client = client;
+    st.status = 'connected';
+    st.qr = null;
+    st.connectedAt = new Date().toISOString();
+    try {
+      const host = await client.getHostDevice();
+      st.connectedPhone = host?.id?.user || host?.wid?.user || '';
+      st.connectedName = host?.pushname || 'WhatsApp Fornecedor';
+    } catch {
+      // ignore
+    }
+    await syncProviderStatusToDb(st);
+
+    client.onMessage(async (msg) => {
+      try {
+        if (!msg || msg.fromMe || msg.isGroupMsg || msg.from === 'status@broadcast') return;
+        const body = String(msg.body || '').trim();
+        if (!body) return;
+        const senderName = msg.sender?.pushname || msg.notifyName || 'Cliente';
+        const res = await fetch(`${AI_AGENT_URL}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: body,
+            clientName: senderName,
+            providerId: st.providerId,
+            includeAudio: false,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.reply) {
+            await client.sendText(msg.from, data.reply);
+          }
+        }
+      } catch {
+        // ignore
+      }
+    });
+  } catch (err) {
+    st.status = 'disconnected';
+    st.lastError = err instanceof Error ? err.message : String(err);
+    await syncProviderStatusToDb(st);
+  } finally {
+    st.starting = false;
+  }
+}
+
+async function disconnectProviderWppSession(providerId) {
+  const st = getProviderState(providerId);
+  try {
+    if (st.client) {
+      try {
+        await st.client.logout();
+      } catch {
+        // ignore
+      }
+      try {
+        await st.client.close();
+      } catch {
+        // ignore
+      }
+      st.client = null;
+    }
+  } finally {
+    st.status = 'disconnected';
+    st.qr = null;
+    st.connectedPhone = '';
+    st.connectedName = '';
+    st.connectedAt = null;
+    await syncProviderStatusToDb(st);
+  }
+}
+
+app.get('/sessions/:providerId/status', (req, res) => {
+  res.json(buildProviderPayload(getProviderState(req.params.providerId)));
+});
+
+app.get('/sessions/:providerId/qr', (req, res) => {
+  const st = getProviderState(req.params.providerId);
+  res.json({
+    status: st.status,
+    qr_code_base64: st.qr,
+    qr_updated_at: st.qrUpdatedAt,
+    last_error: st.lastError,
+  });
+});
+
+app.post('/sessions/:providerId/config', async (req, res) => {
+  const st = getProviderState(req.params.providerId);
+  const { voice_enabled, voice_name } = req.body || {};
+  if (typeof voice_enabled === 'boolean') st.voiceEnabled = voice_enabled;
+  if (typeof voice_name === 'string' && voice_name.trim()) st.voiceName = voice_name.trim();
+  await syncProviderStatusToDb(st);
+  res.json(buildProviderPayload(st));
+});
+
+app.post('/sessions/:providerId/connect', (req, res) => {
+  const { providerId } = req.params;
+  startProviderWppSession(providerId, false);
+  res.json({ ok: true, ...buildProviderPayload(getProviderState(providerId)) });
+});
+
+app.post('/sessions/:providerId/restart', (req, res) => {
+  const { providerId } = req.params;
+  startProviderWppSession(providerId, true);
+  res.json({ ok: true, ...buildProviderPayload(getProviderState(providerId)) });
+});
+
+app.post('/sessions/:providerId/disconnect', async (req, res) => {
+  const { providerId } = req.params;
+  await disconnectProviderWppSession(providerId);
+  res.json({ ok: true, ...buildProviderPayload(getProviderState(providerId)) });
+});
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`WB Studio WPPConnect Agent rodando na porta ${PORT}`);
   if (AUTO_START || fs.existsSync(path.join(process.cwd(), 'tokens', SESSION_NAME))) {
