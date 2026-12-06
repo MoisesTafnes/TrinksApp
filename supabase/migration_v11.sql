@@ -140,7 +140,11 @@ begin
   end if;
 end $$;
 
--- 6. Garantir permissões de UPDATE e DELETE para Super Admin / Admin
+-- 6. Garantir permissões de SELECT, UPDATE e DELETE para Super Admin / Admin / Clientes
+drop policy if exists "profiles_read_own_or_staff" on public.profiles;
+create policy "profiles_read_own_or_staff" on public.profiles
+  for select using (id = auth.uid() or role in ('staff', 'admin', 'super_admin') or public.is_staff_or_admin());
+
 drop policy if exists "profiles_update_own_or_admin" on public.profiles;
 create policy "profiles_update_own_or_admin" on public.profiles
   for update using (id = auth.uid() or public.is_admin())

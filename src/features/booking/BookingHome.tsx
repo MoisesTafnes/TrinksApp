@@ -216,17 +216,33 @@ export function BookingHome({
   const activeBookingService =
     bookingModalService || visibleServices.find((s) => s.id === selectedServiceId) || null;
 
+  const modalStaffList = useMemo(() => {
+    if (!bookingModalService) return [];
+    if (bookingModalService.staff && bookingModalService.staff.length > 0) {
+      return bookingModalService.staff;
+    }
+    return [
+      {
+        id: clinic.owner_id || user.id,
+        name: clinic.provider_name || clinic.name || 'Responsável',
+        specialty: 'Especialista',
+        avatar_url: null,
+        phone: clinic.provider_whatsapp || '',
+      },
+    ];
+  }, [bookingModalService, clinic.owner_id, clinic.provider_name, clinic.name, clinic.provider_whatsapp, user.id]);
+
   useEffect(() => {
     if (!bookingModalService) return;
     setSelectedServiceId(bookingModalService.id);
-    const validStaff = bookingModalService.staff.some((st) => st.id === selectedStaffId);
+    const validStaff = modalStaffList.some((st) => st.id === selectedStaffId);
     if (!validStaff) {
-      setSelectedStaffId(bookingModalService.staff[0]?.id ?? null);
+      setSelectedStaffId(modalStaffList[0]?.id ?? null);
     }
     backend.recordClientVisit(user, bookingModalService.id).catch(() => undefined);
     setSelectedSlot(null);
     setError('');
-  }, [bookingModalService?.id]);
+  }, [bookingModalService?.id, modalStaffList]);
 
   useEffect(() => {
     if (!activeBookingService || !selectedStaffId || !date || !bookingModalService) {
@@ -716,7 +732,7 @@ export function BookingHome({
                 1. Profissional responsável
               </label>
               <div className="space-y-2">
-                {bookingModalService.staff.map((st) => {
+                {modalStaffList.map((st) => {
                   const chosen = selectedStaffId === st.id;
                   return (
                     <button

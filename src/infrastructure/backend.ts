@@ -798,6 +798,13 @@ export const backend = {
         .maybeSingle();
       if (bySlug?.id) return bySlug.id;
 
+      const { data: byClinicSlug } = await supabase
+        .from('clinic_settings')
+        .select('owner_id')
+        .eq('slug', clean)
+        .maybeSingle();
+      if (byClinicSlug?.owner_id) return byClinicSlug.owner_id;
+
       if (/^[0-9a-f-]{36}$/i.test(clean)) {
         const { data: byId } = await supabase
           .from('profiles')
@@ -1490,6 +1497,18 @@ export const backend = {
 
   async getServices(providerId?: string): Promise<Service[]> {
     if (isSupabaseConfigured && supabase) {
+      let effectivePid = providerId;
+      if (!effectivePid) {
+        const { data: defaultClinic } = await supabase
+          .from('clinic_settings')
+          .select('owner_id')
+          .eq('id', 1)
+          .maybeSingle();
+        if (defaultClinic?.owner_id) {
+          effectivePid = defaultClinic.owner_id;
+        }
+      }
+
       let query = supabase
         .from('services')
         .select(
@@ -1499,28 +1518,29 @@ export const backend = {
         )
         .eq('active', true)
         .order('id', { ascending: true });
-      if (providerId) {
-        query = query.eq('provider_id', providerId);
+      if (effectivePid) {
+        query = query.eq('provider_id', effectivePid);
       }
 
-      const [{ data, error }, fallbackStaff, superProfilesRes] = await Promise.all([
+      const [{ data, error }, fallbackStaff, superProfilesRes, clinicInfo] = await Promise.all([
         query,
-        this.getStaff(providerId).catch(() => [] as StaffMember[]),
-        providerId
+        this.getStaff(effectivePid).catch(() => [] as StaffMember[]),
+        effectivePid
           ? supabase.from('profiles').select('id').eq('role', 'super_admin')
           : Promise.resolve({ data: [] as Array<{ id: string }> }),
+        this.getClinic(effectivePid).catch(() => null),
       ]);
-      if (error && providerId && /provider_id/i.test(error.message)) {
+      if (error && effectivePid && /provider_id/i.test(error.message)) {
         // migration_v11 not yet run: never leak Walkiane's services to a new provider
         return [];
       }
       if (error) throw new Error(error.message);
 
       let rows = data || [];
-      if (providerId) {
+      if (effectivePid) {
         const superIds = ((superProfilesRes as any)?.data || [])
           .map((p: { id: string }) => p.id)
-          .filter((sid: string) => sid !== providerId);
+          .filter((sid: string) => sid !== effectivePid);
         if (superIds.length > 0) {
           const { data: superSvcs } = await supabase
             .from('services')
@@ -1539,6 +1559,21 @@ export const backend = {
         }
       }
 
+      const safeDefaultStaff: StaffMember[] =
+        fallbackStaff.length > 0
+          ? fallbackStaff
+          : effectivePid
+            ? [
+                {
+                  id: effectivePid,
+                  name: clinicInfo?.provider_name || clinicInfo?.name || 'Responsável',
+                  specialty: 'Especialista',
+                  avatar_url: null,
+                  phone: clinicInfo?.provider_whatsapp || '',
+                },
+              ]
+            : [];
+
       return rows.map((row: any) => {
         const linkedStaff = (row.service_staff || []).map((ss: any) => ss.profiles).filter(Boolean);
         return {
@@ -1554,7 +1589,7 @@ export const backend = {
           is_evaluation: Boolean(row.is_evaluation),
           active: Boolean(row.active),
           photos: Array.isArray(row.photos) ? row.photos.filter(Boolean) : [],
-          staff: linkedStaff.length > 0 ? linkedStaff : fallbackStaff,
+          staff: linkedStaff.length > 0 ? linkedStaff : safeDefaultStaff,
         };
       });
     }
@@ -1705,10 +1740,26 @@ export const backend = {
 
   // ---------------- AVAILABILITY & VISITS ----------------
   async getAvailability(serviceId: number, staffId: string, date: string): Promise<TimeSlot[]> {
-    const clinic = await this.getClinic();
-    const services = await this.getServices();
-    const service = services.find((s) => s.id === serviceId);
-    if (!service) return [];
+    let duration = 60;
+    let providerOwnerId: string | undefined;
+
+    if (isSupabaseConfigured && supabase) {
+      const { data: svcRow } = await supabase
+        .from('services')
+        .select('duration_minutes, provider_id')
+        .eq('id', serviceId)
+        .maybeSingle();
+      if (!svcRow) return [];
+      duration = svcRow.duration_minutes || 60;
+      providerOwnerId = svcRow.provider_id || undefined;
+    } else {
+      const services = await this.getServices();
+      const service = services.find((s) => s.id === serviceId);
+      if (!service) return [];
+      duration = service.duration_minutes;
+    }
+
+    const clinic = await this.getClinic(providerOwnerId);
 
     let booked: Array<{ start_time: string; end_time: string }> = [];
     if (isSupabaseConfigured && supabase) {
@@ -1727,7 +1778,6 @@ export const backend = {
 
     const openMin = timeToMinutes(clinic.open_hour || '08:00');
     const closeMin = timeToMinutes(clinic.close_hour || '19:00');
-    const duration = service.duration_minutes;
     const slots: TimeSlot[] = [];
 
     for (let t = openMin; t + duration <= closeMin; t += 30) {
