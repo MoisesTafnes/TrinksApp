@@ -2929,7 +2929,7 @@ export const backend = {
         const { data, error } = await supabase
           .from('asaas_invoices')
           .select('*')
-          .order('due_date', { ascending: false });
+          .order('created_at', { ascending: false });
         if (!error && data) {
           return data as AsaasInvoice[];
         }
@@ -2938,6 +2938,52 @@ export const backend = {
       }
     }
     return readLocal();
+  },
+
+  async saveAsaasInvoice(payload: Omit<AsaasInvoice, 'id' | 'created_at'>): Promise<AsaasInvoice> {
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('asaas_invoices')
+          .insert(payload)
+          .select('*')
+          .maybeSingle();
+        if (!error && data) {
+          await this.logAction(null, {
+            action: 'asaas.invoice_created',
+            entity_type: 'asaas_invoice',
+            entity_id: payload.asaas_payment_id,
+            summary: `Cobrança Asaas ${payload.asaas_payment_id} (${payload.provider_name}) gerada em Pendentes`,
+          });
+          return data as AsaasInvoice;
+        }
+      } catch {
+        // fallback local
+      }
+    }
+
+    const localKey = 'gendlez_asaas_invoices_v1';
+    const localList: AsaasInvoice[] = (() => {
+      try {
+        return JSON.parse(localStorage.getItem(localKey) || '[]') as AsaasInvoice[];
+      } catch {
+        return [];
+      }
+    })();
+    const item: AsaasInvoice = {
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      ...payload,
+      created_at: new Date().toISOString(),
+    };
+    localList.unshift(item);
+    localStorage.setItem(localKey, JSON.stringify(localList));
+    await this.logAction(null, {
+      action: 'asaas.invoice_created',
+      entity_type: 'asaas_invoice',
+      entity_id: payload.asaas_payment_id,
+      summary: `Cobrança Asaas ${payload.asaas_payment_id} (${payload.provider_name}) gerada em Pendentes`,
+    });
+    return item;
   },
 
   async generateAsaasInvoicesForMonth(payload: {

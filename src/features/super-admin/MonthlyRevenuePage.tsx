@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarClock,
   CheckCircle2,
+  Clock,
   Copy,
   CreditCard,
   ExternalLink,
@@ -22,17 +23,42 @@ import {
   type User,
 } from '../../domain/types';
 
+const CHARGE_CACHE_KEY = 'gendlez_asaas_charge_cache_v1';
+
+function readChargeCache(): Record<string, Partial<AsaasChargeResponse>> {
+  try {
+    return JSON.parse(localStorage.getItem(CHARGE_CACHE_KEY) || '{}') as Record<string, Partial<AsaasChargeResponse>>;
+  } catch {
+    return {};
+  }
+}
+
+function saveChargeCache(id: string, data: Partial<AsaasChargeResponse>) {
+  try {
+    const cache = readChargeCache();
+    cache[id] = data;
+    localStorage.setItem(CHARGE_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // ignore
+  }
+}
+
 export function MonthlyRevenuePage() {
   const currentMonth = new Date().toISOString().slice(0, 7);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [invoiceTab, setInvoiceTab] = useState<'pending' | 'paid' | 'all'>('pending');
   const [invoices, setInvoices] = useState<AsaasInvoice[]>([]);
   const [providers, setProviders] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [syncingAll, setSyncingAll] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [monthlyFeeReais, setMonthlyFeeReais] = useState('99.90');
   const [dueDay, setDueDay] = useState('10');
   const [feedback, setFeedback] = useState('');
+  const [chargeCache, setChargeCache] = useState<Record<string, Partial<AsaasChargeResponse>>>(() =>
+    readChargeCache()
+  );
 
   // Testador rápido Asaas Sandbox (PIX R$ 0,01 / Boleto R$ 3,00 / Cartão)
   const [testType, setTestType] = useState<AsaasBillingType>('PIX');
@@ -63,6 +89,19 @@ export function MonthlyRevenuePage() {
     () => invoices.filter((i) => i.reference_month === selectedMonth),
     [invoices, selectedMonth]
   );
+
+  const pendingInvoices = useMemo(
+    () => monthInvoices.filter((i) => i.status === 'pending' || i.status === 'overdue'),
+    [monthInvoices]
+  );
+
+  const paidInvoices = useMemo(() => monthInvoices.filter((i) => i.status === 'paid'), [monthInvoices]);
+
+  const displayedInvoices = useMemo(() => {
+    if (invoiceTab === 'pending') return pendingInvoices;
+    if (invoiceTab === 'paid') return paidInvoices;
+    return monthInvoices;
+  }, [invoiceTab, pendingInvoices, paidInvoices, monthInvoices]);
 
   const summary = useMemo(() => {
     let paidCents = 0;
@@ -96,6 +135,54 @@ export function MonthlyRevenuePage() {
     };
   }, [monthInvoices]);
 
+  const syncPendingWithAsaas = useCallback(
+    async (silent = false) => {
+      const realPending = pendingInvoices.filter((i) => i.asaas_payment_id.startsWith('pay_') && !i.asaas_payment_id.startsWith('pay_gendlez_'));
+      if (realPending.length === 0) {
+        if (!silent) setFeedback('Nenhuma cobrança real do Asaas pendente para validar.');
+        return;
+      }
+      if (!silent) setSyncingAll(true);
+      let confirmedCount = 0;
+      try {
+        for (const inv of realPending) {
+          try {
+            const synced = await asaasService.syncChargeStatus(inv.asaas_payment_id);
+            if (synced.localStatus !== inv.status) {
+              await backend.updateAsaasInvoiceStatus(inv.id, synced.localStatus);
+              if (synced.localStatus === 'paid') confirmedCount += 1;
+            }
+          } catch {
+            // continua validando as próximas
+          }
+        }
+        await loadData();
+        if (!silent) {
+          setFeedback(
+            confirmedCount > 0
+              ? `${confirmedCount} cobrança(s) confirmada(s) como PAGA(S) pelo Asaas!`
+              : 'Validação concluída: pagamentos ainda aguardando confirmação no Asaas.'
+          );
+        }
+      } finally {
+        if (!silent) setSyncingAll(false);
+      }
+    },
+    [pendingInvoices, loadData]
+  );
+
+  // Polling automático a cada 15s enquanto houver cobranças pendentes reais do Asaas
+  useEffect(() => {
+    const hasRealPending = pendingInvoices.some(
+      (i) => i.asaas_payment_id.startsWith('pay_') && !i.asaas_payment_id.startsWith('pay_gendlez_')
+    );
+    if (!hasRealPending) return;
+    const timer = setInterval(() => {
+      syncPendingWithAsaas(true);
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [pendingInvoices, syncPendingWithAsaas]);
+
   const handleGenerateInvoices = async () => {
     setGenerating(true);
     setFeedback('');
@@ -110,28 +197,14 @@ export function MonthlyRevenuePage() {
         providers,
       });
       if (created.length === 0) {
-        setFeedback('Todos os fornecedores já possuem boleto gerado para este mês.');
+        setFeedback('Todos os fornecedores já possuem cobrança gerada para este mês.');
       } else {
-        setFeedback(`${created.length} boleto(s) Asaas gerado(s) para ${selectedMonth}.`);
+        setFeedback(`${created.length} cobrança(s) enviada(s) para a aba Pendentes.`);
+        setInvoiceTab('pending');
       }
       await loadData();
     } finally {
       setGenerating(false);
-    }
-  };
-
-  const handleStatusChange = async (inv: AsaasInvoice, nextStatus: AsaasInvoiceStatus) => {
-    setBusyId(inv.id);
-    try {
-      await backend.updateAsaasInvoiceStatus(inv.id, nextStatus);
-      setFeedback(
-        nextStatus === 'paid'
-          ? `Pagamento confirmado! ${inv.provider_name} atualizado para PAGO.`
-          : `Status de ${inv.provider_name} atualizado.`
-      );
-      await loadData();
-    } finally {
-      setBusyId(null);
     }
   };
 
@@ -143,10 +216,14 @@ export function MonthlyRevenuePage() {
       if (synced.localStatus !== inv.status) {
         await backend.updateAsaasInvoiceStatus(inv.id, synced.localStatus);
       }
-      setFeedback(`Asaas (${inv.asaas_payment_id}): status atual é ${synced.status}.`);
+      setFeedback(
+        synced.localStatus === 'paid'
+          ? `Validado pelo Asaas: ${inv.provider_name} confirmado como PAGO!`
+          : `Validado no Asaas (${inv.asaas_payment_id}): status atual é ${synced.status}.`
+      );
       await loadData();
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Erro ao consultar Asaas.');
+      setFeedback(err instanceof Error ? err.message : 'Erro ao validar cobrança no Asaas.');
     } finally {
       setBusyId(null);
     }
@@ -156,6 +233,7 @@ export function MonthlyRevenuePage() {
     setTestLoading(true);
     setTestError('');
     setTestResult(null);
+    setFeedback('');
     try {
       const val = parseFloat(testValue.replace(',', '.') || '0.01');
       const res = await asaasService.createCharge({
@@ -168,6 +246,27 @@ export function MonthlyRevenuePage() {
         },
       });
       setTestResult(res);
+
+      // Persiste a cobrança gerada na aba Pendentes até o Asaas confirmar como paga
+      saveChargeCache(res.id, res);
+      setChargeCache(readChargeCache());
+      await backend.saveAsaasInvoice({
+        provider_id: null,
+        provider_name: `Cobrança ${testType} (Sandbox)`,
+        provider_email: 'moises.tafnes@gmail.com',
+        asaas_payment_id: res.id,
+        reference_month: selectedMonth,
+        amount_cents: Math.round(res.value * 100),
+        due_date: res.dueDate || new Date().toISOString().slice(0, 10),
+        status: res.localStatus,
+        boleto_url: res.bankSlipUrl || res.invoiceUrl || '',
+        digitable_line: res.identificationField || res.pixCopyPaste || res.id,
+        paid_at: res.localStatus === 'paid' ? new Date().toISOString() : null,
+      });
+
+      setInvoiceTab('pending');
+      setFeedback(`Cobrança ${res.id} gerada e adicionada à aba Pendentes. Aguardando validação do Asaas.`);
+      await loadData();
     } catch (err) {
       setTestError(err instanceof Error ? err.message : 'Erro ao gerar cobrança Sandbox.');
     } finally {
@@ -178,13 +277,13 @@ export function MonthlyRevenuePage() {
   const statusBadge = (status: AsaasInvoiceStatus) => {
     switch (status) {
       case 'paid':
-        return { label: 'Pago', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+        return { label: 'Pago (Asaas)', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
       case 'overdue':
         return { label: 'Vencido', cls: 'bg-rose-100 text-rose-800 border-rose-200' };
       case 'cancelled':
         return { label: 'Cancelado', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
       default:
-        return { label: 'Aguardando Pagamento', cls: 'bg-amber-100 text-amber-800 border-amber-200' };
+        return { label: 'Pendente Asaas', cls: 'bg-amber-100 text-amber-800 border-amber-200' };
     }
   };
 
@@ -217,7 +316,7 @@ export function MonthlyRevenuePage() {
             <p className="mt-1 text-sm font-extrabold text-emerald-950">{formatMoney(summary.paidCents)}</p>
           </div>
           <div className="rounded-2xl border border-amber-200 bg-amber-50/75 p-3 text-center">
-            <p className="text-[10px] font-bold uppercase text-amber-800">Previsto</p>
+            <p className="text-[10px] font-bold uppercase text-amber-800">Pendente</p>
             <p className="mt-1 text-sm font-extrabold text-amber-950">{formatMoney(summary.pendingCents)}</p>
           </div>
           <div className="rounded-2xl border border-rose-200 bg-rose-50/75 p-3 text-center">
@@ -233,7 +332,7 @@ export function MonthlyRevenuePage() {
           </div>
           {[
             { label: 'Recebido (Pago)', cents: summary.paidCents, color: '#059669' },
-            { label: 'A Receber', cents: summary.pendingCents, color: '#D97706' },
+            { label: 'A Receber (Pendentes)', cents: summary.pendingCents, color: '#D97706' },
             { label: 'Em Atraso', cents: summary.overdueCents, color: '#E11D48' },
           ].map((row) => (
             <div key={row.label} className="space-y-1">
@@ -276,7 +375,7 @@ export function MonthlyRevenuePage() {
               >
                 <div>
                   <span className="font-extrabold">{formatDateBR(proj.date)}</span>
-                  <span className="ml-2 text-[11px] opacity-60">{proj.count} boleto(s)</span>
+                  <span className="ml-2 text-[11px] opacity-60">{proj.count} cobrança(s)</span>
                 </div>
                 <div className="text-right">
                   <span className="font-extrabold">{formatMoney(proj.totalCents)}</span>
@@ -290,16 +389,14 @@ export function MonthlyRevenuePage() {
         )}
       </section>
 
-      {/* Testador Asaas Sandbox: PIX R$ 0,01 / Boleto R$ 3,00 / Cartão */}
+      {/* Gerador de Cobranças Asaas Sandbox (PIX R$ 0,01 / Boleto R$ 3,00 / Cartão) */}
       <section
         className="rounded-[24px] border p-4 space-y-3 shadow-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FlaskConical className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
-            <h3 className="text-xs font-extrabold uppercase tracking-wider">Asaas Sandbox (PIX / Boleto / Cartão)</h3>
-          </div>
+        <div className="flex items-center gap-2">
+          <FlaskConical className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
+          <h3 className="text-xs font-extrabold uppercase tracking-wider">Gerar Cobrança Asaas (PIX / Boleto / Cartão)</h3>
         </div>
 
         <div className="grid grid-cols-3 gap-1.5">
@@ -414,30 +511,62 @@ export function MonthlyRevenuePage() {
         )}
       </section>
 
-      {/* Boletos dos Fornecedores */}
+      {/* Cobranças com Aba Pendentes / Pagas / Todas (validadas pelo Asaas) */}
       <section
         className="rounded-[24px] border p-4 space-y-3 shadow-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
-            <h3 className="text-xs font-extrabold uppercase tracking-wider">Boletos Asaas dos Fornecedores</h3>
+            <Clock className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
+            <h3 className="text-xs font-extrabold uppercase tracking-wider">Cobranças Asaas</h3>
           </div>
           <button
             type="button"
-            onClick={loadData}
-            className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold bg-white"
+            disabled={syncingAll}
+            onClick={() => syncPendingWithAsaas(false)}
+            className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold bg-white hover:bg-slate-50"
             style={{ borderColor: 'var(--border)' }}
           >
-            <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-            Atualizar
+            <RefreshCw className={`h-3 w-3 ${syncingAll || loading ? 'animate-spin' : ''}`} />
+            Validar Pendentes
           </button>
+        </div>
+
+        {/* Abas Pendentes / Pagas / Todas */}
+        <div
+          className="grid grid-cols-3 rounded-2xl border p-1 gap-1 bg-white"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          {(
+            [
+              { id: 'pending', label: `Pendentes (${pendingInvoices.length})` },
+              { id: 'paid', label: `Pagas (${paidInvoices.length})` },
+              { id: 'all', label: `Todas (${monthInvoices.length})` },
+            ] as const
+          ).map((t) => {
+            const active = invoiceTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setInvoiceTab(t.id)}
+                className="rounded-xl py-2 text-[11px] font-extrabold transition"
+                style={
+                  active
+                    ? { backgroundColor: 'var(--brand-dark)', color: '#fff' }
+                    : { color: 'var(--text)', opacity: 0.7 }
+                }
+              >
+                {t.label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="block text-[10px] font-bold opacity-65 mb-1">Mensalidade (R$)</label>
+            <label className="block text-[10px] font-bold opacity-65 mb-1">Mensalidade Fornecedor (R$)</label>
             <input
               type="text"
               value={monthlyFeeReais}
@@ -467,7 +596,7 @@ export function MonthlyRevenuePage() {
           className="brand-btn w-full rounded-2xl py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
         >
           <Plus className="h-4 w-4" />
-          {generating ? 'Gerando boletos no Asaas...' : `Gerar Boletos Asaas (${providers.length} fornecedor(es))`}
+          {generating ? 'Gerando boletos no Asaas...' : `Gerar Mensalidades (${providers.length} fornecedor(es))`}
         </button>
 
         {feedback && (
@@ -477,23 +606,30 @@ export function MonthlyRevenuePage() {
         )}
 
         <div className="space-y-2.5">
-          {monthInvoices.length === 0 ? (
-            <p className="py-4 text-center text-xs opacity-60">
-              Nenhum boleto gerado para {selectedMonth}. Clique acima para gerar automaticamente.
+          {displayedInvoices.length === 0 ? (
+            <p className="py-5 text-center text-xs opacity-60">
+              {invoiceTab === 'pending'
+                ? 'Nenhuma cobrança pendente neste mês.'
+                : invoiceTab === 'paid'
+                  ? 'Nenhuma cobrança confirmada como paga neste mês.'
+                  : `Nenhuma cobrança registrada em ${selectedMonth}.`}
             </p>
           ) : (
-            monthInvoices.map((inv) => {
+            displayedInvoices.map((inv) => {
               const badge = statusBadge(inv.status);
+              const cached = chargeCache[inv.asaas_payment_id];
               return (
                 <div
                   key={inv.id}
-                  className="rounded-2xl border bg-white p-3.5 space-y-2"
+                  className="rounded-2xl border bg-white p-3.5 space-y-2.5"
                   style={{ borderColor: 'var(--border)' }}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-xs font-extrabold truncate">{inv.provider_name}</p>
-                      <p className="text-[10.5px] opacity-60 truncate">{inv.provider_email}</p>
+                      <p className="text-[10.5px] opacity-60 truncate">
+                        {inv.asaas_payment_id} • {inv.provider_email}
+                      </p>
                     </div>
                     <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold ${badge.cls}`}>
                       {badge.label}
@@ -507,56 +643,82 @@ export function MonthlyRevenuePage() {
                     <span className="text-sm font-extrabold">{formatMoney(inv.amount_cents)}</span>
                   </div>
 
-                  <div className="rounded-xl bg-slate-50 px-2.5 py-1.5 text-[10px] font-mono text-slate-600 flex items-center justify-between gap-2">
-                    <span className="truncate">{inv.digitable_line}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(inv.digitable_line);
-                        setFeedback('Linha digitável copiada!');
-                      }}
-                      className="shrink-0 text-slate-700 hover:text-black"
-                      title="Copiar linha digitável"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  {cached?.pixQrCodeBase64 && inv.status !== 'paid' && (
+                    <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-2.5">
+                      <img
+                        src={`data:image/png;base64,${cached.pixQrCodeBase64}`}
+                        alt="QR Code PIX"
+                        className="h-16 w-16 rounded-lg border bg-white p-0.5 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-[10.5px] font-bold text-slate-700">QR Code PIX aguardando pagamento</p>
+                        {cached.pixCopyPaste && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(cached.pixCopyPaste || '');
+                              setFeedback('PIX Copia e Cola copiado!');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border bg-white px-2 py-1 text-[10px] font-bold"
+                            style={{ borderColor: 'var(--border)' }}
+                          >
+                            <Copy className="h-3 w-3" />
+                            Copiar código PIX
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {inv.digitable_line && (
+                    <div className="rounded-xl bg-slate-50 px-2.5 py-1.5 text-[10px] font-mono text-slate-600 flex items-center justify-between gap-2">
+                      <span className="truncate">{inv.digitable_line}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(inv.digitable_line);
+                          setFeedback('Código copiado!');
+                        }}
+                        className="shrink-0 text-slate-700 hover:text-black"
+                        title="Copiar código"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <a
-                      href={inv.boleto_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 underline"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      Ver Boleto
-                    </a>
+                    {inv.boleto_url ? (
+                      <a
+                        href={inv.boleto_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 underline"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        Abrir no Asaas
+                      </a>
+                    ) : (
+                      <span />
+                    )}
 
-                    <div className="flex items-center gap-1.5">
+                    {inv.status !== 'paid' ? (
                       <button
                         type="button"
                         disabled={busyId === inv.id}
                         onClick={() => handleSyncInvoiceWithAsaas(inv)}
-                        className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[10.5px] font-bold bg-slate-50 hover:bg-slate-100"
-                        style={{ borderColor: 'var(--border)' }}
+                        className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[10.5px] font-extrabold text-white transition disabled:opacity-60"
+                        style={{ backgroundColor: 'var(--brand-dark)' }}
                       >
                         <RefreshCw className={`h-3 w-3 ${busyId === inv.id ? 'animate-spin' : ''}`} />
-                        Sincronizar
+                        {busyId === inv.id ? 'Validando...' : 'Validar no Asaas'}
                       </button>
-
-                      {inv.status !== 'paid' && (
-                        <button
-                          type="button"
-                          disabled={busyId === inv.id}
-                          onClick={() => handleStatusChange(inv, 'paid')}
-                          className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 text-white px-2.5 py-1 text-[10.5px] font-extrabold hover:bg-emerald-700 disabled:opacity-60"
-                        >
-                          <CheckCircle2 className="h-3 w-3" />
-                          Marcar Pago
-                        </button>
-                      )}
-                    </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Confirmado pelo Asaas {inv.paid_at ? `em ${formatDateBR(inv.paid_at.slice(0, 10))}` : ''}
+                      </span>
+                    )}
                   </div>
                 </div>
               );
