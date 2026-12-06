@@ -283,7 +283,7 @@ export default function App() {
 
   const headerMeta: Record<ActiveTab, { eyebrow: string; title: string }> = {
     home: isSuperView
-      ? { eyebrow: 'SUPER ADMIN', title: 'Visão Geral & Logs' }
+      ? { eyebrow: 'Plataforma Gendlez • Super admin', title: 'Visão geral' }
       : { eyebrow: 'AGENDAMENTO', title: 'Escolha seu tratamento' },
     appointments: isSuperView
       ? { eyebrow: 'FINANCEIRO ASAAS', title: 'Rentabilidade Mensal' }
@@ -333,8 +333,8 @@ export default function App() {
           </div>
         )}
 
-        {/* Header dinâmico: Super Admin vê GENDLEZ • PLATAFORMA; Fornecedor/Cliente vê logo e nome do fornecedor */}
-        <header className="ntwm-header">
+        {/* Header dinâmico: Super Admin vê Plataforma Gendlez; Fornecedor/Cliente vê logo e nome do fornecedor */}
+        <header className="ntwm-header relative overflow-hidden">
           <div className="flex flex-col items-center text-center">
             {!isSuperView && clinic.logo_url && (
               <img
@@ -343,10 +343,10 @@ export default function App() {
                 className="h-9 w-9 rounded-xl object-cover border border-white/25 shadow-sm mb-1"
               />
             )}
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-white/80 truncate px-2 max-w-full">
-              {isSuperView ? 'GENDLEZ • PLATAFORMA' : clinic.name}
+            <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-white/75 truncate px-2 max-w-full">
+              {isSuperView ? headerMeta[activeTab].eyebrow : clinic.name}
             </p>
-            <h1 className="text-[20px] font-extrabold tracking-tight text-white leading-tight mt-0.5">
+            <h1 className="font-editorial-serif text-[24px] font-bold tracking-tight text-white leading-tight mt-0.5">
               {headerMeta[activeTab].title}
             </h1>
           </div>
@@ -700,10 +700,14 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className="flex flex-col items-center justify-center gap-0.5 py-1 text-[9.5px] font-bold transition"
-                style={{ color: active ? 'var(--brand-primary)' : '#64748B' }}
+                className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-2xl text-[9.5px] font-bold transition"
+                style={
+                  active
+                    ? { backgroundColor: '#A87651', color: '#fff' }
+                    : { color: '#64748B' }
+                }
               >
-                <Icon className="h-[18px] w-[18px]" />
+                <Icon className="h-[17px] w-[17px]" />
                 <span className="truncate max-w-full px-0.5">{item.label}</span>
               </button>
             );

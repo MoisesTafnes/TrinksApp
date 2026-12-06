@@ -29,6 +29,7 @@ import { DEFAULT_THEME_PALETTE } from './themeEngine';
 
 const LOCAL_DB_KEY = 'wall_studio_local_db_v3';
 const LOCAL_USER_KEY = 'wall_studio_local_user_id';
+const WPP_USER_KEY = 'gendlez_whatsapp_user_v1';
 
 interface LocalStore {
   clinic: ClinicSettings;
@@ -357,7 +358,15 @@ export const backend = {
     if (isSupabaseConfigured && supabase) {
       const { data: sessionData } = await supabase.auth.getSession();
       const authUser = sessionData.session?.user;
-      if (!authUser) return null;
+      if (!authUser) {
+        try {
+          const rawWpp = localStorage.getItem(WPP_USER_KEY);
+          if (rawWpp) return JSON.parse(rawWpp) as User;
+        } catch {
+          // ignore
+        }
+        return null;
+      }
 
       const { data: profile } = await supabase
         .from('profiles')
@@ -424,6 +433,53 @@ export const backend = {
   async listDemoAccounts(): Promise<User[]> {
     if (isSupabaseConfigured) return [];
     return getLocalStore().profiles;
+  },
+
+  async signInWithWhatsApp(payload: { name: string; phone: string }): Promise<User> {
+    const cleanName = payload.name.trim();
+    const digits = payload.phone.replace(/\D/g, '');
+    if (cleanName.length < 2) {
+      throw new Error('Informe seu nome completo (mínimo 2 letras).');
+    }
+    if (digits.length < 10) {
+      throw new Error('Informe um WhatsApp válido com DDD (ex: 81 99999-9999).');
+    }
+
+    const normalizedDigits = digits.startsWith('55') && digits.length >= 12 ? digits : `55${digits}`;
+    const formattedPhone = `+${normalizedDigits}`;
+
+    const wppUser: User = {
+      id: `wpp-${normalizedDigits}`,
+      email: `${normalizedDigits}@whatsapp.gendlez.com.br`,
+      name: cleanName,
+      avatar_url: `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(cleanName)}&backgroundColor=B87A56`,
+      phone: formattedPhone,
+      role: 'client',
+      specialty: '',
+      space_slug: `wpp-${normalizedDigits.slice(-6)}`,
+      created_at: new Date().toISOString(),
+    };
+
+    localStorage.setItem(WPP_USER_KEY, JSON.stringify(wppUser));
+
+    if (!isSupabaseConfigured) {
+      const store = getLocalStore();
+      const existing = store.profiles.find((p) => p.id === wppUser.id || p.phone === formattedPhone);
+      if (!existing) {
+        store.profiles.push(wppUser);
+        saveLocalStore(store);
+      }
+      localStorage.setItem(LOCAL_USER_KEY, existing?.id || wppUser.id);
+    }
+
+    await this.logAction(wppUser, {
+      action: 'auth.login_whatsapp',
+      entity_type: 'auth',
+      entity_id: wppUser.id,
+      summary: `${wppUser.name} entrou via WhatsApp (${formattedPhone})`,
+    });
+
+    return wppUser;
   },
 
   async signInWithGoogle(): Promise<void> {
@@ -628,6 +684,7 @@ export const backend = {
   },
 
   async signOut(): Promise<void> {
+    localStorage.removeItem(WPP_USER_KEY);
     if (isSupabaseConfigured && supabase) {
       await supabase.auth.signOut();
       return;

@@ -1,15 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
-  Building2,
-  CalendarCheck,
   ChevronLeft,
   ChevronRight,
   RefreshCw,
-  ScrollText,
   Search,
-  ShieldCheck,
-  Users,
 } from 'lucide-react';
 import { backend } from '../../infrastructure/backend';
 import {
@@ -113,7 +107,7 @@ export function SuperAdminDashboard({ appointments }: SuperAdminDashboardProps) 
   const roleBadgeClass = (role: UserRole) => {
     switch (role) {
       case 'super_admin':
-        return 'bg-amber-950 text-amber-100';
+        return 'bg-[#2E1428] text-amber-100';
       case 'admin':
         return 'bg-slate-900 text-white';
       case 'staff':
@@ -123,14 +117,13 @@ export function SuperAdminDashboard({ appointments }: SuperAdminDashboardProps) 
     }
   };
 
-  // Gráfico de Rosca SVG para Distribuição de Usuários
   const donutSegments = useMemo(() => {
     const total = Math.max(1, metrics.totalUsers);
     const items = [
-      { label: 'Clientes', value: metrics.clients, color: '#059669' },
-      { label: 'Fornecedores', value: metrics.providers, color: '#2E1428' },
-      { label: 'Colaboradores', value: metrics.staff, color: '#6366F1' },
-      { label: 'Super Admin', value: metrics.superAdmins, color: '#B87A56' },
+      { label: 'Clientes', value: metrics.clients, color: '#1F7A63' },
+      { label: 'Fornecedores', value: metrics.providers, color: '#24141D' },
+      { label: 'Colaboradores', value: metrics.staff, color: '#6D5AE6' },
+      { label: 'Super admin', value: metrics.superAdmins, color: '#A87651' },
     ];
     const radius = 38;
     const circumference = 2 * Math.PI * radius;
@@ -163,88 +156,71 @@ export function SuperAdminDashboard({ appointments }: SuperAdminDashboardProps) 
   };
 
   return (
-    <div className="space-y-4">
-      {/* KPIs quantitativos clean */}
+    <div className="space-y-3.5">
+      {/* Botão discreto de atualização */}
+      <div className="flex justify-end -mt-1">
+        <button
+          type="button"
+          onClick={loadData}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D5C7] bg-white px-3 py-1 text-[11px] font-bold text-[#24141D] shadow-2xs hover:bg-[#FAF4EC] transition"
+        >
+          <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+          Atualizar
+        </button>
+      </div>
+
+      {/* 4 KPIs editoriais em grid 2x2 */}
       <section className="grid grid-cols-2 gap-2.5">
-        <div
-          className="rounded-[22px] border p-4 shadow-xs"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10.5px] font-bold uppercase tracking-wider opacity-55">Fornecedores</span>
-            <Building2 className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
-          </div>
-          <p className="mt-1.5 text-2xl font-extrabold tracking-tight">{metrics.providers}</p>
-          <p className="text-[11px] opacity-55">Estabelecimentos ativos</p>
+        <div className="rounded-[20px] border border-[#EAE0D5] bg-white p-4 shadow-[0_6px_18px_rgba(30,23,18,0.04)]">
+          <p className="text-[11px] font-medium text-[#7A6B5E]">Fornecedores</p>
+          <p className="mt-1.5 font-editorial-serif text-[28px] font-bold leading-none text-[#1E1712]">
+            {metrics.providers}
+          </p>
+          <p className="mt-2 text-[10.5px] text-[#8B7D70]">Estabelecimentos ativos</p>
         </div>
 
-        <div
-          className="rounded-[22px] border p-4 shadow-xs"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10.5px] font-bold uppercase tracking-wider opacity-55">Clientes</span>
-            <Users className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="mt-1.5 text-2xl font-extrabold tracking-tight">{metrics.clients}</p>
-          <p className="text-[11px] opacity-55">Clientes dos fornecedores</p>
+        <div className="rounded-[20px] border border-[#EAE0D5] bg-white p-4 shadow-[0_6px_18px_rgba(30,23,18,0.04)]">
+          <p className="text-[11px] font-medium text-[#7A6B5E]">Clientes</p>
+          <p className="mt-1.5 font-editorial-serif text-[28px] font-bold leading-none text-[#1E1712]">
+            {metrics.clients}
+          </p>
+          <p className="mt-2 text-[10.5px] text-[#8B7D70]">Clientes dos fornecedores</p>
         </div>
 
-        <div
-          className="rounded-[22px] border p-4 shadow-xs"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10.5px] font-bold uppercase tracking-wider opacity-55">Usuários Totais</span>
-            <ShieldCheck className="h-4 w-4 text-amber-700" />
-          </div>
-          <p className="mt-1.5 text-2xl font-extrabold tracking-tight">{metrics.totalUsers}</p>
-          <p className="text-[11px] opacity-55">
-            {metrics.staff} colab. • {metrics.superAdmins} super admin
+        <div className="rounded-[20px] border border-[#EAE0D5] bg-white p-4 shadow-[0_6px_18px_rgba(30,23,18,0.04)]">
+          <p className="text-[11px] font-medium text-[#7A6B5E]">Usuários totais</p>
+          <p className="mt-1.5 font-editorial-serif text-[28px] font-bold leading-none text-[#1E1712]">
+            {metrics.totalUsers}
+          </p>
+          <p className="mt-2 text-[10.5px] text-[#8B7D70]">
+            {metrics.staff} colaboradores · {metrics.superAdmins} super admin
           </p>
         </div>
 
-        <div
-          className="rounded-[22px] border p-4 shadow-xs"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[10.5px] font-bold uppercase tracking-wider opacity-55">Agendamentos</span>
-            <CalendarCheck className="h-4 w-4 text-sky-600" />
-          </div>
-          <p className="mt-1.5 text-2xl font-extrabold tracking-tight">{appointments.length}</p>
-          <p className="text-[11px] opacity-55">
-            {metrics.confirmed} conf. • {metrics.completed} concl.
+        <div className="rounded-[20px] border border-[#EAE0D5] bg-white p-4 shadow-[0_6px_18px_rgba(30,23,18,0.04)]">
+          <p className="text-[11px] font-medium text-[#7A6B5E]">Agendamentos</p>
+          <p className="mt-1.5 font-editorial-serif text-[28px] font-bold leading-none text-[#1E1712]">
+            {appointments.length}
+          </p>
+          <p className="mt-2 text-[10.5px] text-[#8B7D70]">
+            {metrics.confirmed} confirmados · {metrics.completed} concluídos
           </p>
         </div>
       </section>
 
-      {/* Gráficos da Plataforma (Rosca + Barras) */}
-      <section
-        className="rounded-[24px] border p-4 space-y-4 shadow-xs"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
-            <h2 className="text-xs font-extrabold uppercase tracking-wider">Gráficos da Plataforma</h2>
-          </div>
-          <button
-            type="button"
-            onClick={loadData}
-            className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold bg-white hover:bg-slate-50"
-            style={{ borderColor: 'var(--border)' }}
-          >
-            <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-            Atualizar
-          </button>
+      {/* Distribuição de usuários (Donut SVG clean) */}
+      <section className="rounded-[22px] border border-[#EAE0D5] bg-white p-4 space-y-3 shadow-[0_6px_18px_rgba(30,23,18,0.04)]">
+        <div>
+          <h2 className="font-editorial-serif text-[18px] font-bold text-[#1E1712] leading-tight">
+            Distribuição de usuários
+          </h2>
+          <p className="text-[11px] text-[#8B7D70] mt-0.5">{metrics.totalUsers} contas no total</p>
         </div>
 
-        {/* Gráfico Donut + Legenda */}
-        <div className="flex items-center gap-4 rounded-2xl bg-white/70 border p-3.5" style={{ borderColor: 'var(--border)' }}>
-          <div className="relative h-24 w-24 shrink-0">
+        <div className="flex items-center gap-4 pt-1">
+          <div className="relative h-28 w-28 shrink-0">
             <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-              <circle cx="50" cy="50" r="38" fill="none" stroke="#F1F5F9" strokeWidth="12" />
+              <circle cx="50" cy="50" r="38" fill="none" stroke="#F3EDE4" strokeWidth="12" />
               {donutSegments.map(
                 (seg) =>
                   seg.value > 0 && (
@@ -264,100 +240,105 @@ export function SuperAdminDashboard({ appointments }: SuperAdminDashboardProps) 
               )}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-base font-extrabold leading-none">{metrics.totalUsers}</span>
-              <span className="text-[9px] font-bold uppercase opacity-55 mt-0.5">Usuários</span>
+              <span className="font-editorial-serif text-xl font-bold leading-none text-[#1E1712]">
+                {metrics.totalUsers}
+              </span>
+              <span className="text-[9.5px] text-[#8B7D70] mt-0.5">usuários</span>
             </div>
           </div>
 
-          <div className="flex-1 space-y-1.5">
+          <div className="flex-1 space-y-2">
             {donutSegments.map((seg) => (
-              <div key={seg.label} className="flex items-center justify-between text-[11px]">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: seg.color }} />
-                  <span className="font-semibold text-slate-700">{seg.label}</span>
+              <div key={seg.label} className="flex items-center justify-between text-[11.5px]">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-xs shrink-0" style={{ backgroundColor: seg.color }} />
+                  <span className="font-medium text-[#4A3F35]">{seg.label}</span>
                 </div>
-                <span className="font-extrabold text-slate-900">
-                  {seg.value} <span className="text-[10px] font-medium opacity-55">({seg.pct}%)</span>
+                <span className="font-bold text-[#1E1712] tabular-nums">
+                  {seg.value}{' '}
+                  <span className="text-[10.5px] font-normal text-[#8B7D70] ml-0.5">{seg.pct}%</span>
                 </span>
               </div>
             ))}
           </div>
         </div>
+      </section>
 
-        {/* Gráfico de Barras: Atividade Histórica */}
-        <div className="space-y-2">
-          <p className="text-[11px] font-bold opacity-60">Atividade Histórica por Categoria</p>
-          <div className="grid grid-cols-4 gap-2 items-end h-28 rounded-2xl bg-white/70 border p-3" style={{ borderColor: 'var(--border)' }}>
-            {[
-              { label: 'Agend.', value: metrics.logAppointments, color: '#0EA5E9' },
-              { label: 'Remarc.', value: metrics.logReschedules, color: '#F59E0B' },
-              { label: 'Perfil/Foto', value: metrics.logProfiles, color: '#8B5CF6' },
-              { label: 'Admin/Login', value: metrics.logAuthAndAdmin, color: '#2E1428' },
-            ].map((col) => {
-              const heightPct = Math.max(col.value > 0 ? 20 : 6, Math.round((col.value / maxLogBar) * 100));
-              return (
-                <div key={col.label} className="flex flex-col items-center justify-end h-full gap-1">
-                  <span className="text-[10.5px] font-extrabold">{col.value}</span>
-                  <div className="w-7 flex-1 flex items-end bg-slate-100 rounded-lg overflow-hidden">
-                    <div
-                      className="w-full rounded-t-lg transition-all duration-500"
-                      style={{ height: `${heightPct}%`, backgroundColor: col.color }}
-                    />
-                  </div>
-                  <span className="text-[9.5px] font-bold opacity-65 truncate max-w-full">{col.label}</span>
-                </div>
-              );
-            })}
-          </div>
+      {/* Atividade por categoria (barras finas editoriais) */}
+      <section className="rounded-[22px] border border-[#EAE0D5] bg-white p-4 space-y-3 shadow-[0_6px_18px_rgba(30,23,18,0.04)]">
+        <div>
+          <h2 className="font-editorial-serif text-[18px] font-bold text-[#1E1712] leading-tight">
+            Atividade por categoria
+          </h2>
+          <p className="text-[11px] text-[#8B7D70] mt-0.5">Eventos registrados nos logs</p>
+        </div>
+
+        <div className="space-y-3 pt-1">
+          {[
+            { label: 'Admin e login', value: metrics.logAuthAndAdmin, color: '#1E1712' },
+            { label: 'Perfil e foto', value: metrics.logProfiles, color: '#A87651' },
+            { label: 'Agendamentos', value: metrics.logAppointments, color: '#1F7A63' },
+            { label: 'Remarcações', value: metrics.logReschedules, color: '#6D5AE6' },
+          ].map((row) => (
+            <div key={row.label} className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11.5px]">
+                <span className="font-medium text-[#4A3F35]">{row.label}</span>
+                <span className="font-bold text-[#1E1712] tabular-nums">{row.value}</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-[#EFE7DC] overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{
+                    width: `${Math.max(row.value > 0 ? 6 : 0, Math.round((row.value / maxLogBar) * 100))}%`,
+                    backgroundColor: row.color,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* Histórico de Logs em Linha do Tempo Horizontal (sem scrollbar) */}
-      <section
-        className="rounded-[24px] border p-4 space-y-3 shadow-xs"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-      >
+      {/* Linha do Tempo Horizontal (Logs do Sistema) */}
+      <section className="rounded-[22px] border border-[#EAE0D5] bg-white p-4 space-y-3 shadow-[0_6px_18px_rgba(30,23,18,0.04)]">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ScrollText className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
-            <h2 className="text-xs font-extrabold uppercase tracking-wider">Linha do Tempo (Logs)</h2>
+          <div>
+            <h2 className="font-editorial-serif text-[18px] font-bold text-[#1E1712] leading-tight">
+              Linha do tempo
+            </h2>
+            <p className="text-[11px] text-[#8B7D70] mt-0.5">{filteredLogs.length} eventos registrados</p>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="text-[10.5px] font-bold opacity-55 mr-1">{filteredLogs.length} eventos</span>
             <button
               type="button"
               onClick={() => scrollTimeline(-1)}
               aria-label="Voltar na linha do tempo"
-              className="h-7 w-7 rounded-full border bg-white flex items-center justify-center hover:bg-slate-50"
-              style={{ borderColor: 'var(--border)' }}
+              className="h-7 w-7 rounded-full border border-[#E5D5C7] bg-[#FAF7F2] flex items-center justify-center hover:bg-[#F2EAE0]"
             >
-              <ChevronLeft className="h-3.5 w-3.5" />
+              <ChevronLeft className="h-3.5 w-3.5 text-[#1E1712]" />
             </button>
             <button
               type="button"
               onClick={() => scrollTimeline(1)}
               aria-label="Avançar na linha do tempo"
-              className="h-7 w-7 rounded-full border bg-white flex items-center justify-center hover:bg-slate-50"
-              style={{ borderColor: 'var(--border)' }}
+              className="h-7 w-7 rounded-full border border-[#E5D5C7] bg-[#FAF7F2] flex items-center justify-center hover:bg-[#F2EAE0]"
             >
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-3.5 w-3.5 text-[#1E1712]" />
             </button>
           </div>
         </div>
 
         <div className="relative">
-          <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-45" />
+          <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#8B7D70]" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar cliente, fornecedor, procedimento, login, foto..."
-            className="w-full rounded-xl border pl-8 pr-3 py-2 text-xs bg-white"
-            style={{ borderColor: 'var(--border)' }}
+            className="w-full rounded-xl border border-[#EAE0D5] bg-[#FAF7F2] pl-8 pr-3 py-2 text-xs text-[#1E1712]"
           />
         </div>
 
-        {/* Filtros em flex-wrap (zero scrollbar horizontal) */}
         <div className="flex flex-wrap gap-1.5">
           {(
             [
@@ -375,11 +356,11 @@ export function SuperAdminDashboard({ appointments }: SuperAdminDashboardProps) 
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className="rounded-xl px-2.5 py-1 text-[10.5px] font-bold border transition"
+                className="rounded-full px-3 py-1 text-[10.5px] font-bold border transition"
                 style={
                   active
-                    ? { backgroundColor: 'var(--brand-dark)', color: '#fff', borderColor: 'var(--brand-dark)' }
-                    : { backgroundColor: '#fff', borderColor: 'var(--border)', opacity: 0.8 }
+                    ? { backgroundColor: '#A87651', color: '#fff', borderColor: '#A87651' }
+                    : { backgroundColor: '#FAF7F2', color: '#5B4D40', borderColor: '#EAE0D5' }
                 }
               >
                 {tab.label}
@@ -389,7 +370,7 @@ export function SuperAdminDashboard({ appointments }: SuperAdminDashboardProps) 
         </div>
 
         {filteredLogs.length === 0 ? (
-          <p className="py-6 text-center text-xs opacity-60">
+          <p className="py-6 text-center text-xs text-[#8B7D70]">
             {loading ? 'Carregando linha do tempo...' : 'Nenhum evento encontrado para este filtro.'}
           </p>
         ) : (
@@ -399,39 +380,31 @@ export function SuperAdminDashboard({ appointments }: SuperAdminDashboardProps) 
           >
             {filteredLogs.map((log, idx) => (
               <div key={log.id} className="relative shrink-0 w-[250px] snap-start pt-5">
-                {/* Trilha horizontal conectando os nós */}
                 <div
-                  className="absolute top-2 left-0 right-0 h-[2px]"
+                  className="absolute top-2 left-0 right-0 h-[2px] bg-[#EAE0D5]"
                   style={{
-                    backgroundColor: 'var(--border)',
                     left: idx === 0 ? '14px' : '0',
                     right: idx === filteredLogs.length - 1 ? 'auto' : '0',
                     width: idx === filteredLogs.length - 1 ? '14px' : undefined,
                   }}
                 />
-                <span
-                  className="absolute top-[3px] left-2 h-3 w-3 rounded-full border-2 border-white shadow-xs"
-                  style={{ backgroundColor: 'var(--brand-primary)' }}
-                />
+                <span className="absolute top-[3px] left-2 h-3 w-3 rounded-full border-2 border-white bg-[#A87651] shadow-xs" />
 
-                <div
-                  className="rounded-2xl border bg-white p-3.5 space-y-2 h-full flex flex-col justify-between shadow-xs"
-                  style={{ borderColor: 'var(--border)' }}
-                >
+                <div className="rounded-2xl border border-[#EAE0D5] bg-[#FAF7F2] p-3.5 space-y-2 h-full flex flex-col justify-between">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className={`rounded-full px-2 py-0.5 text-[9.5px] font-extrabold ${roleBadgeClass(log.actor_role)}`}>
                         {getRoleDisplayLabel(log.actor_role)}
                       </span>
-                      <span className="text-[10px] font-semibold opacity-55">
+                      <span className="text-[10px] font-semibold text-[#8B7D70]">
                         {formatDateTimeBR(log.created_at)}
                       </span>
                     </div>
-                    <p className="text-xs font-extrabold truncate">{log.actor_name || 'Sistema'}</p>
-                    <p className="text-[11.5px] leading-snug text-slate-700">{log.summary}</p>
+                    <p className="text-xs font-extrabold text-[#1E1712] truncate">{log.actor_name || 'Sistema'}</p>
+                    <p className="text-[11.5px] leading-snug text-[#4A3F35]">{log.summary}</p>
                   </div>
 
-                  <div className="pt-2 border-t text-[10px] opacity-60 space-y-0.5" style={{ borderColor: 'var(--border)' }}>
+                  <div className="pt-2 border-t border-[#EAE0D5] text-[10px] text-[#8B7D70] space-y-0.5">
                     <p className="font-mono truncate">{log.action}</p>
                     {log.metadata?.provider_name && (
                       <p className="truncate">Fornecedor: {String(log.metadata.provider_name)}</p>
