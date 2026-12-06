@@ -257,7 +257,10 @@ export function AdminPanel({
   const [editingServiceId, setEditingServiceId] = useState<number | null>(null);
   const [svcName, setSvcName] = useState('');
   const [svcDesc, setSvcDesc] = useState('');
-  const [svcCategoryId, setSvcCategoryId] = useState<number>(categories[0]?.id ?? 1);
+  const [svcCategoryId, setSvcCategoryId] = useState<number>(categories[0]?.id ?? 0);
+  const [inlineNewCatOpen, setInlineNewCatOpen] = useState(false);
+  const [inlineNewCatName, setInlineNewCatName] = useState('');
+  const [creatingInlineCat, setCreatingInlineCat] = useState(false);
   const [svcPriceReais, setSvcPriceReais] = useState('280');
   const [svcDuration, setSvcDuration] = useState('60');
   const [svcIsEval, setSvcIsEval] = useState(false);
@@ -675,12 +678,21 @@ export function AdminPanel({
     e.preventDefault();
     setErrorMsg('');
     try {
+      let resolvedCatId = Number(svcCategoryId);
+      if (!resolvedCatId || !categories.some((c) => c.id === resolvedCatId)) {
+        const createdCat = await backend.createCategory(
+          { name: inlineNewCatName.trim() || 'Geral', description: '', color: '#C59B5F' },
+          ownerProviderId
+        );
+        resolvedCatId = createdCat.id;
+        setSvcCategoryId(resolvedCatId);
+      }
       const priceCents = svcIsEval ? 0 : Math.round((Number(svcPriceReais.replace(',', '.')) || 0) * 100);
       const assignedStaff = svcStaffIds.length > 0 ? svcStaffIds : [user.id];
       await backend.saveService(editingServiceId, {
         name: svcName,
         description: svcDesc,
-        category_id: Number(svcCategoryId),
+        category_id: resolvedCatId,
         price_cents: priceCents,
         duration_minutes: Number(svcDuration) || 30,
         is_evaluation: svcIsEval,
@@ -1348,18 +1360,72 @@ export function AdminPanel({
               style={{ borderColor: 'var(--border)' }}
             />
 
-            <select
-              value={svcCategoryId}
-              onChange={(e) => setSvcCategoryId(Number(e.target.value))}
-              className="w-full rounded-xl border bg-white px-3 py-2 text-xs"
-              style={{ borderColor: 'var(--border)' }}
-            >
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <select
+                  value={svcCategoryId}
+                  onChange={(e) => setSvcCategoryId(Number(e.target.value))}
+                  className="flex-1 rounded-xl border bg-white px-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  {categories.length === 0 && <option value={0}>Sem categoria (crie uma ao lado)</option>}
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setInlineNewCatOpen((v) => !v)}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-xl border bg-white px-2.5 py-2 text-[11px] font-bold"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <Plus className="h-3.5 w-3.5" style={{ color: 'var(--brand-accent)' }} />
+                  Nova categoria
+                </button>
+              </div>
+
+              {inlineNewCatOpen && (
+                <div className="flex items-center gap-2 rounded-xl border bg-slate-50/80 p-2" style={{ borderColor: 'var(--border)' }}>
+                  <input
+                    type="text"
+                    value={inlineNewCatName}
+                    onChange={(e) => setInlineNewCatName(e.target.value)}
+                    placeholder="Nome da nova categoria"
+                    className="flex-1 rounded-lg border bg-white px-2.5 py-1.5 text-xs"
+                    style={{ borderColor: 'var(--border)' }}
+                  />
+                  <button
+                    type="button"
+                    disabled={creatingInlineCat || !inlineNewCatName.trim()}
+                    onClick={async () => {
+                      if (!inlineNewCatName.trim()) return;
+                      setCreatingInlineCat(true);
+                      setErrorMsg('');
+                      try {
+                        const created = await backend.createCategory(
+                          { name: inlineNewCatName.trim(), description: '', color: '#C59B5F' },
+                          ownerProviderId
+                        );
+                        setSvcCategoryId(created.id);
+                        setInlineNewCatName('');
+                        setInlineNewCatOpen(false);
+                        notify(`Categoria "${created.name}" criada para você!`);
+                        await onRefreshAll();
+                      } catch (err) {
+                        setErrorMsg(err instanceof Error ? err.message : 'Erro ao criar categoria.');
+                      } finally {
+                        setCreatingInlineCat(false);
+                      }
+                    }}
+                    className="brand-btn rounded-lg px-3 py-1.5 text-[11px] font-bold"
+                  >
+                    {creatingInlineCat ? 'Salvando...' : 'Criar'}
+                  </button>
+                </div>
+              )}
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <input
