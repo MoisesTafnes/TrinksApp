@@ -91,10 +91,10 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
           className="absolute inset-0 h-full w-full object-cover"
         />
         <div
-          className="absolute inset-0"
+          className="absolute inset-0 backdrop-blur-[2px]"
           style={{
             background:
-              'linear-gradient(180deg, rgba(25,11,22,0.32) 0%, rgba(25,11,22,0.48) 44%, rgba(245,239,230,0.92) 70%, #F5EFE6 100%)',
+              'radial-gradient(circle at 50% 45%, rgba(250,244,236,0.72) 0%, rgba(245,239,230,0.84) 65%, rgba(245,239,230,0.92) 100%)',
           }}
         />
       </div>
@@ -105,7 +105,7 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
           <button
             type="button"
             onClick={handleInstallAction}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-3 py-1 text-[11px] font-semibold text-white hover:bg-white/25 transition"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/75 backdrop-blur-md border border-[#E5D5C7] px-3 py-1 text-[11px] font-semibold text-[#1E1712] hover:bg-white transition shadow-2xs"
           >
             <Download className="h-3 w-3" />
             Instalar
@@ -113,9 +113,9 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
         )}
       </div>
 
-      {/* Área central + card inferior clean sobre o vídeo */}
-      <div className="relative z-10 flex-1 flex flex-col justify-end px-7 pb-7 pt-16">
-        <div className="space-y-5">
+      {/* Bloco centralizado vertical e horizontalmente sobre o vídeo esmaecido */}
+      <div className="relative z-10 flex-1 flex flex-col justify-between px-7 pb-7">
+        <div className="my-auto w-full space-y-5">
           {/* Logo Gendlez transparente grande */}
           <div className="flex justify-center">
             <img
