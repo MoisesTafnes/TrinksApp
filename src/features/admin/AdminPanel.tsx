@@ -988,7 +988,7 @@ export function AdminPanel({
               </div>
 
               <div>
-                <label className="block text-[11.5px] font-bold mb-1">Chave de API (Asaas)</label>
+                <label className="block text-[11.5px] font-bold mb-1">Chave de API</label>
                 <input
                   type="password"
                   required
