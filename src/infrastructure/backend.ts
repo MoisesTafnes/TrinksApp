@@ -1172,12 +1172,21 @@ export const backend = {
 
   async deleteUserProfile(userId: string): Promise<void> {
     if (isSupabaseConfigured && supabase) {
+      // Limpar vínculos que bloqueiam exclusão por FK (on delete restrict)
+      await supabase.from('service_staff').delete().eq('staff_id', userId);
+      await supabase.from('appointment_photos').delete().eq('uploaded_by', userId);
+      await supabase.from('appointments').delete().or(`staff_id.eq.${userId},client_id.eq.${userId}`);
+      await supabase.from('whatsapp_messages').update({ user_id: null }).eq('user_id', userId);
       const { error } = await supabase.from('profiles').delete().eq('id', userId);
       if (error) throw new Error(error.message);
       return;
     }
     const store = getLocalStore();
     store.profiles = store.profiles.filter((p) => p.id !== userId);
+    store.appointments = store.appointments.filter((a) => a.staff_id !== userId && a.client_id !== userId);
+    for (const svc of store.services) {
+      svc.staff_ids = svc.staff_ids.filter((id) => id !== userId);
+    }
     saveLocalStore(store);
   },
 

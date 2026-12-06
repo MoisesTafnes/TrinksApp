@@ -101,6 +101,10 @@ create policy "profiles_update_own_or_admin" on public.profiles
   for update using (id = auth.uid() or public.is_admin())
   with check (id = auth.uid() or public.is_admin());
 
+drop policy if exists "profiles_delete_super_admin" on public.profiles;
+create policy "profiles_delete_super_admin" on public.profiles
+  for delete using (public.is_super_admin());
+
 drop policy if exists "clinic_admin_write" on public.clinic_settings;
 create policy "clinic_admin_write" on public.clinic_settings
   for all using (public.is_admin()) with check (public.is_admin());
