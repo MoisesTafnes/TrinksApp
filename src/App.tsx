@@ -30,6 +30,11 @@ import { MonthlyRevenuePage } from './features/super-admin/MonthlyRevenuePage';
 import { SuperAdminDashboard } from './features/super-admin/SuperAdminDashboard';
 import { SuperAdminPanel } from './features/super-admin/SuperAdminPanel';
 import { backend } from './infrastructure/backend';
+import {
+  checkAndNotifyClientReminders,
+  checkAndNotifyValidatedPayments,
+  requestAppNotificationPermission,
+} from './infrastructure/notificationService';
 import { supabase } from './infrastructure/supabaseClient';
 import { applyThemePalette, loadCachedTheme } from './infrastructure/themeEngine';
 import { AutoInstallModal, showAppNotification } from './shared/components/InstallPrompt';
@@ -96,6 +101,22 @@ export default function App() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    requestAppNotificationPermission().catch(() => undefined);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user || !clinic) return;
+    const activeRoleUser = sandboxRole && isSuperAdminRole(user.role) && sandboxUser ? sandboxUser : user;
+    checkAndNotifyValidatedPayments(activeRoleUser, appointments, clinic);
+    checkAndNotifyClientReminders(activeRoleUser, appointments, clinic);
+    const timer = setInterval(() => {
+      checkAndNotifyClientReminders(activeRoleUser, appointments, clinic);
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [user, sandboxRole, sandboxUser, appointments, clinic]);
 
   const enterSandbox = (role: 'admin' | 'client') => {
     const id = `sandbox-${role}`;

@@ -184,6 +184,76 @@ body {
   scrollbar-width: none;
 }
 
+@keyframes gendlezLogoEntrance {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) translateY(8px);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1.04) translateY(0);
+  }
+  45% {
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes gendlezSweep {
+  0%, 15% {
+    transform: translateX(-130%) skewX(-22deg);
+    opacity: 0;
+  }
+  32% {
+    opacity: 0.9;
+  }
+  58% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes gendlezStarBurst {
+  0%, 42% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-35deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.25) rotate(0deg);
+  }
+  72% {
+    opacity: 0.95;
+    transform: scale(0.95) rotate(8deg);
+  }
+  86% {
+    opacity: 1;
+    transform: scale(1.1) rotate(0deg);
+  }
+  100% {
+    opacity: 0.9;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.gendlez-logo-anim {
+  animation: gendlezLogoEntrance 4.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gendlez-logo-sweep {
+  animation: gendlezSweep 5.5s ease-in-out infinite;
+}
+
+.gendlez-star-anim {
+  animation: gendlezStarBurst 6s ease-in-out infinite;
+}
+
 .install-banner {
   background: var(--brand-soft);
   border: 1px solid var(--brand-soft-border);
@@ -252,4 +322,74 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@keyframes gendlezLogoEntrance {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) translateY(8px);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1.04) translateY(0);
+  }
+  45% {
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes gendlezSweep {
+  0%, 15% {
+    transform: translateX(-130%) skewX(-22deg);
+    opacity: 0;
+  }
+  32% {
+    opacity: 0.9;
+  }
+  58% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes gendlezStarBurst {
+  0%, 42% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-35deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.25) rotate(0deg);
+  }
+  72% {
+    opacity: 0.95;
+    transform: scale(0.95) rotate(8deg);
+  }
+  86% {
+    opacity: 1;
+    transform: scale(1.1) rotate(0deg);
+  }
+  100% {
+    opacity: 0.9;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.gendlez-logo-anim {
+  animation: gendlezLogoEntrance 4.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gendlez-logo-sweep {
+  animation: gendlezSweep 5.5s ease-in-out infinite;
+}
+
+.gendlez-star-anim {
+  animation: gendlezStarBurst 6s ease-in-out infinite;
 }

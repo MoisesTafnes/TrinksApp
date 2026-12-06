@@ -806,6 +806,25 @@ app.post('/disconnect', async (_req, res) => {
   res.json({ ok: true, ...buildStatusPayload() });
 });
 
+app.post('/send', async (req, res) => {
+  const { phone, message } = req.body || {};
+  const chatId = formatChatId(phone);
+  if (!chatId || !String(message || '').trim()) {
+    res.status(400).json({ error: 'Telefone e mensagem são obrigatórios.' });
+    return;
+  }
+  if (!clientInstance || currentStatus !== 'connected') {
+    res.status(503).json({ error: 'WPPConnect não está conectado no momento.' });
+    return;
+  }
+  try {
+    await clientInstance.sendText(chatId, String(message).trim());
+    res.json({ ok: true, chatId });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
 // ---------------- MULTI-TENANT PER-PROVIDER SESSIONS ----------------
 const providerSessions = new Map();
 

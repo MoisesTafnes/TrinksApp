@@ -329,14 +329,9 @@ export function BookingHome({
         }}
       >
         <h2 className="text-[15px] font-extrabold">Como prefere agendar?</h2>
-        <p className="mt-1 text-xs opacity-65">
-          {mode === 'paid'
-            ? 'Sinal de 30% garante seu horário. O restante é pago no atendimento.'
-            : 'Avaliação presencial gratuita no studio.'}
-        </p>
 
         <div
-          className="mt-4 grid grid-cols-2 rounded-2xl p-1"
+          className="mt-3.5 grid grid-cols-2 rounded-2xl p-1"
           style={{ backgroundColor: 'var(--brand-soft)' }}
         >
           <button
@@ -380,6 +375,12 @@ export function BookingHome({
             Avaliação presencial
           </button>
         </div>
+
+        <p className="mt-3 text-xs opacity-65">
+          {mode === 'paid'
+            ? 'Sinal de 30% garante seu horário. O restante é pago no atendimento.'
+            : 'Avaliação presencial gratuita no studio.'}
+        </p>
       </section>
 
       {/* Eyebrow SERVIÇOS + Pílulas em linha única deslizável horizontalmente */}

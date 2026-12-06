@@ -8,7 +8,6 @@ import {
   ChevronRight,
   CreditCard,
   LogIn,
-  RefreshCw,
   Search,
   ShieldCheck,
 } from 'lucide-react';
@@ -164,18 +163,6 @@ export function SuperAdminDashboard({ appointments }: SuperAdminDashboardProps) 
 
   return (
     <div className="space-y-3.5">
-      {/* Botão discreto de atualização */}
-      <div className="flex justify-end -mt-1">
-        <button
-          type="button"
-          onClick={loadData}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D5C7] bg-white px-3 py-1 text-[11px] font-bold text-[#24141D] shadow-2xs hover:bg-[#FAF4EC] transition"
-        >
-          <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-          Atualizar
-        </button>
-      </div>
-
       {/* 4 KPIs editoriais em grid 2x2 */}
       <section className="grid grid-cols-2 gap-2.5">
         <div className="rounded-[20px] border border-[#EAE0D5] bg-white p-4 shadow-[0_6px_18px_rgba(30,23,18,0.04)]">
