@@ -70,8 +70,37 @@ export default function App() {
   const [phoneFeedback, setPhoneFeedback] = useState('');
   const [profileMode, setProfileMode] = useState<'super' | 'studio' | 'sandbox'>('super');
   const [sandboxRole, setSandboxRole] = useState<'admin' | 'client' | null>(null);
+  const [sandboxUser, setSandboxUser] = useState<User | null>(null);
   const [providers, setProviders] = useState<User[]>([]);
   const [selectedProviderId, setSelectedProviderId] = useState<string>('');
+
+  const enterSandbox = (role: 'admin' | 'client') => {
+    const id = `sandbox-${role}`;
+    const storageKey = `gendlez_sandbox_profile_${id}`;
+    let loaded: User | null = null;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) loaded = JSON.parse(raw) as User;
+    } catch {
+      // ignore
+    }
+    const profile: User = loaded || {
+      id,
+      email: `${id}@sandbox.gendlez.com.br`,
+      name: role === 'admin' ? 'Fornecedor Teste (Sandbox)' : 'Cliente Teste (Sandbox)',
+      avatar_url: null,
+      phone: '',
+      role,
+      specialty: role === 'admin' ? 'Fornecedor Sandbox' : '',
+      space_slug: id,
+      created_at: new Date().toISOString(),
+    };
+    localStorage.setItem(storageKey, JSON.stringify(profile));
+    setSandboxUser(profile);
+    setSandboxRole(role);
+    setPhoneInput(profile.phone || '');
+    setActiveTab('home');
+  };
 
   useEffect(() => {
     applyThemePalette(loadCachedTheme());
@@ -173,8 +202,13 @@ export default function App() {
     if (!user || !phoneInput.trim()) return;
     setSavingPhone(true);
     try {
-      const updated = await backend.updateUserProfile(user.id, { phone: phoneInput.trim() });
-      setUser(updated);
+      const targetUser = sandboxRole && sandboxUser ? sandboxUser : user;
+      const updated = await backend.updateUserProfile(targetUser.id, { phone: phoneInput.trim() });
+      if (sandboxRole && sandboxUser) {
+        setSandboxUser(updated);
+      } else {
+        setUser(updated);
+      }
       setPhoneFeedback('Alterado com sucesso!');
       setTimeout(() => setPhoneFeedback(''), 4000);
     } finally {
@@ -214,7 +248,14 @@ export default function App() {
   }
 
   const effectiveUser: User =
-    sandboxRole && isSuperAdminRole(user.role) ? { ...user, role: sandboxRole } : user;
+    sandboxRole && isSuperAdminRole(user.role) && sandboxUser ? sandboxUser : user;
+  const handleEffectiveUserUpdated = (updated: User) => {
+    if (sandboxRole && isSuperAdminRole(user.role)) {
+      setSandboxUser(updated);
+    } else {
+      setUser(updated);
+    }
+  };
   const isSuperView = isSuperAdminRole(effectiveUser.role);
   const appointmentsLabel = isSuperView
     ? 'Rentabilidade'
@@ -271,7 +312,7 @@ export default function App() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => setSandboxRole(sandboxRole === 'admin' ? 'client' : 'admin')}
+                onClick={() => enterSandbox(sandboxRole === 'admin' ? 'client' : 'admin')}
                 className="rounded-lg bg-white/15 px-2 py-1 text-[10px] hover:bg-white/25"
               >
                 Trocar p/ {sandboxRole === 'admin' ? 'Cliente' : 'Fornecedor'}
@@ -280,6 +321,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setSandboxRole(null);
+                  setSandboxUser(null);
                   setProfileMode('super');
                   setActiveTab('home');
                 }}
@@ -291,11 +333,18 @@ export default function App() {
           </div>
         )}
 
-        {/* Header dinâmico com o Nome Fantasia da empresa e título da página ativa */}
+        {/* Header dinâmico: Super Admin vê GENDLEZ • PLATAFORMA; Fornecedor/Cliente vê logo e nome do fornecedor */}
         <header className="ntwm-header">
-          <div className="text-center">
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-white/80 truncate px-2">
-              {clinic.name}
+          <div className="flex flex-col items-center text-center">
+            {!isSuperView && clinic.logo_url && (
+              <img
+                src={clinic.logo_url}
+                alt={clinic.name}
+                className="h-9 w-9 rounded-xl object-cover border border-white/25 shadow-sm mb-1"
+              />
+            )}
+            <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-white/80 truncate px-2 max-w-full">
+              {isSuperView ? 'GENDLEZ • PLATAFORMA' : clinic.name}
             </p>
             <h1 className="text-[20px] font-extrabold tracking-tight text-white leading-tight mt-0.5">
               {headerMeta[activeTab].title}
@@ -483,10 +532,7 @@ export default function App() {
                     <div className="space-y-2.5">
                       <button
                         type="button"
-                        onClick={() => {
-                          setSandboxRole('admin');
-                          setActiveTab('home');
-                        }}
+                        onClick={() => enterSandbox('admin')}
                         className="w-full rounded-2xl border bg-white p-4 text-left hover:border-amber-700/40 transition space-y-1"
                         style={{ borderColor: 'var(--border)' }}
                       >
@@ -501,10 +547,7 @@ export default function App() {
 
                       <button
                         type="button"
-                        onClick={() => {
-                          setSandboxRole('client');
-                          setActiveTab('home');
-                        }}
+                        onClick={() => enterSandbox('client')}
                         className="w-full rounded-2xl border bg-white p-4 text-left hover:border-emerald-700/40 transition space-y-1"
                         style={{ borderColor: 'var(--border)' }}
                       >
@@ -572,14 +615,14 @@ export default function App() {
                 services={services}
                 staff={staff}
                 onRefreshAll={loadCatalog}
-                onUserUpdated={(updated) => setUser(updated)}
+                onUserUpdated={handleEffectiveUserUpdated}
                 onLogout={handleLogout}
               />
             ) : (
               <div className="space-y-6">
                 <header className="flex flex-col items-center text-center pt-1 gap-2.5">
-                  <ProfileAvatarPicker user={user} onUpdated={(updated) => setUser(updated)} />
-                  <p className="text-xs opacity-65">Toque na foto para alterar • {user.name}</p>
+                  <ProfileAvatarPicker user={effectiveUser} onUpdated={handleEffectiveUserUpdated} />
+                  <p className="text-xs opacity-65">Toque na foto para alterar • {effectiveUser.name}</p>
                 </header>
 
                 <section className="space-y-2.5">

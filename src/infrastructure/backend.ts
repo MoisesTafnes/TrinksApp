@@ -371,6 +371,7 @@ export const backend = {
       if (profile) {
         const typed = profile as User;
         if (isMoisesSuper && typed.role !== 'super_admin') {
+          await supabase.from('profiles').update({ role: 'super_admin' }).eq('id', typed.id);
           return { ...typed, role: 'super_admin' };
         }
         return typed;
@@ -526,6 +527,30 @@ export const backend = {
     userId: string,
     updates: { name?: string; phone?: string; avatar_url?: string }
   ): Promise<User> {
+    if (userId.startsWith('sandbox-')) {
+      const storageKey = `gendlez_sandbox_profile_${userId}`;
+      let base: User | null = null;
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (raw) base = JSON.parse(raw) as User;
+      } catch {
+        // ignore
+      }
+      const updated: User = {
+        id: userId,
+        email: base?.email || `${userId}@sandbox.gendlez.com.br`,
+        name: updates.name ?? base?.name ?? (userId.includes('admin') ? 'Fornecedor Sandbox' : 'Cliente Sandbox'),
+        avatar_url: updates.avatar_url ?? base?.avatar_url ?? null,
+        phone: updates.phone ?? base?.phone ?? '',
+        role: base?.role || (userId.includes('admin') ? 'admin' : 'client'),
+        specialty: base?.specialty || '',
+        space_slug: base?.space_slug || userId,
+        created_at: base?.created_at || new Date().toISOString(),
+      };
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+      return updated;
+    }
+
     if (isSupabaseConfigured && supabase) {
       const { data, error } = await supabase
         .from('profiles')
@@ -582,7 +607,7 @@ export const backend = {
 
   async uploadAvatarPhoto(userId: string, file: File): Promise<User> {
     let avatarUrl: string;
-    if (isSupabaseConfigured && supabase) {
+    if (isSupabaseConfigured && supabase && !userId.startsWith('sandbox-')) {
       const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
       const filePath = `avatars/${userId}-${Date.now()}.${ext}`;
       const { error } = await supabase.storage
@@ -2930,8 +2955,47 @@ export const backend = {
     );
 
     for (const provider of targets) {
-      const randSuffix = Math.random().toString(36).slice(2, 8).toUpperCase();
-      const asaasId = `pay_gendlez_${payload.referenceMonth.replace('-', '')}_${randSuffix}`;
+      let asaasId = `pay_gendlez_${payload.referenceMonth.replace('-', '')}_${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+      let boletoUrl = `https://sandbox.asaas.com/b/pdf/${asaasId}`;
+      let digitableLine = `34191.79001 01043.510047 91020.150008 8 ${Math.floor(10000000000000 + Math.random() * 89999999999999)}`;
+
+      // Tenta gerar boleto real na API Asaas Sandbox (/api/asaas/payments)
+      try {
+        const res = await fetch('/api/asaas/payments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            billingType: 'BOLETO',
+            value: Number((payload.amountCents / 100).toFixed(2)),
+            dueDate: payload.dueDate,
+            description: `Mensalidade Gendlez ${payload.referenceMonth} - ${provider.name}`,
+            externalReference: `invoice_${provider.id}_${payload.referenceMonth}`,
+            customer: {
+              name: provider.name,
+              email: provider.email,
+              mobilePhone: provider.phone || undefined,
+            },
+          }),
+        });
+        if (res.ok) {
+          const asaasData = (await res.json()) as {
+            id?: string;
+            bankSlipUrl?: string;
+            invoiceUrl?: string;
+            identificationField?: string;
+          };
+          if (asaasData.id) asaasId = asaasData.id;
+          if (asaasData.bankSlipUrl || asaasData.invoiceUrl) {
+            boletoUrl = asaasData.bankSlipUrl || asaasData.invoiceUrl || boletoUrl;
+          }
+          if (asaasData.identificationField) {
+            digitableLine = asaasData.identificationField;
+          }
+        }
+      } catch {
+        // Mantém fallback resiliente caso /api/asaas/payments esteja indisponível
+      }
+
       const rowPayload = {
         provider_id: provider.id,
         provider_name: provider.name,
@@ -2941,8 +3005,8 @@ export const backend = {
         amount_cents: payload.amountCents,
         due_date: payload.dueDate,
         status: 'pending' as AsaasInvoiceStatus,
-        boleto_url: `https://www.asaas.com/b/pdf/${asaasId}`,
-        digitable_line: `34191.79001 01043.510047 91020.150008 8 ${Math.floor(10000000000000 + Math.random() * 89999999999999)}`,
+        boleto_url: boletoUrl,
+        digitable_line: digitableLine,
         paid_at: null,
       };
 

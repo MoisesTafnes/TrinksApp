@@ -222,3 +222,11 @@ body {
   background: var(--brand-soft);
   border: 1px solid var(--brand-soft-border);
 }
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

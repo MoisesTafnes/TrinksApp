@@ -61,3 +61,9 @@ create policy "asaas_invoices_super_admin_all" on public.asaas_invoices
 drop policy if exists "asaas_invoices_provider_read" on public.asaas_invoices;
 create policy "asaas_invoices_provider_read" on public.asaas_invoices
   for select using (provider_id = auth.uid());
+
+-- 3. Garantir que a conta principal seja super_admin no banco
+update public.profiles
+set role = 'super_admin'
+where lower(email) = 'moises.tafnes@gmail.com'
+  and role <> 'super_admin';

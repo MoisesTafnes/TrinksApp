@@ -383,13 +383,20 @@ export function AdminPanel({
 
   const handleSaveIdentity = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clName.trim()) return;
+    if (clName.trim().length < 2) {
+      setErrorMsg('Informe o Nome Fantasia do estabelecimento (mínimo 2 caracteres).');
+      return;
+    }
+    if (clProvider.trim().length < 2) {
+      setErrorMsg('Informe o nome do responsável (mínimo 2 caracteres).');
+      return;
+    }
     setSavingIdentity(true);
     setErrorMsg('');
     try {
       await backend.updateClinic({
         name: clName.trim(),
-        provider_name: clProvider.trim() || clinic.provider_name,
+        provider_name: clProvider.trim(),
         logo_url: clLogoUrl.trim() || null,
       });
       notify('Alterado com sucesso!');

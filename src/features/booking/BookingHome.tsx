@@ -107,13 +107,10 @@ export function BookingHome({
   const [bookingPhone, setBookingPhone] = useState(user.phone || '');
   const [requireUpfront, setRequireUpfront] = useState<boolean>(() => readUpfrontPref());
 
-  // Índice da foto principal + contador visível por 2s + arraste por toque/mouse
+  // Índice da foto principal
   const [activePhotoByService, setActivePhotoByService] = useState<Record<number, number>>({});
-  const [counterVisibleByService, setCounterVisibleByService] = useState<Record<number, boolean>>({});
   const counterTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
   const swipeStartRef = useRef<{ serviceId: number; x: number; y: number } | null>(null);
-  const suppressClickRef = useRef(false);
-  const shownCounterOnceRef = useRef<Set<number>>(new Set());
 
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [detailsModalService, setDetailsModalService] = useState<Service | null>(null);
@@ -140,16 +137,6 @@ export function BookingHome({
     return () => window.removeEventListener('wb-preferences-changed', syncPref);
   }, []);
 
-  const flashCounter = (serviceId: number) => {
-    setCounterVisibleByService((prev) => ({ ...prev, [serviceId]: true }));
-    if (counterTimersRef.current[serviceId]) {
-      clearTimeout(counterTimersRef.current[serviceId]);
-    }
-    counterTimersRef.current[serviceId] = setTimeout(() => {
-      setCounterVisibleByService((prev) => ({ ...prev, [serviceId]: false }));
-    }, 2000);
-  };
-
   const visibleServices = useMemo(() => {
     return services.filter((s) => {
       const modeMatch = mode === 'evaluation' ? s.is_evaluation : !s.is_evaluation;
@@ -157,16 +144,6 @@ export function BookingHome({
       return modeMatch && catMatch;
     });
   }, [services, mode, selectedCategoryId]);
-
-  // Exibir contador apenas na primeira carga da 1ª foto (só reaparece ao recarregar a página)
-  useEffect(() => {
-    visibleServices.forEach((svc) => {
-      if (svc.photos.length > 0 && !shownCounterOnceRef.current.has(svc.id)) {
-        shownCounterOnceRef.current.add(svc.id);
-        flashCounter(svc.id);
-      }
-    });
-  }, [visibleServices.map((s) => s.id).join(',')]);
 
   useEffect(() => {
     const multiServices = visibleServices.filter((s) => (s.photos?.length || 0) > 1);
@@ -428,140 +405,107 @@ export function BookingHome({
             <strong>Perfil → Serviços</strong>.
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {visibleServices.map((svc) => {
               const photos = svc.photos || [];
               const photoIdx = activePhotoByService[svc.id] ?? 0;
               const mainPhoto = photos[photoIdx] || photos[0];
-              const showCounter = counterVisibleByService[svc.id] ?? false;
 
               return (
                 <article
                   key={svc.id}
-                  className="relative min-h-[370px] rounded-[26px] overflow-hidden border select-none touch-pan-y flex flex-col justify-between cursor-grab active:cursor-grabbing"
+                  className="rounded-[22px] border p-3.5 space-y-3 transition shadow-xs"
                   style={{
+                    backgroundColor: 'var(--surface)',
                     borderColor: 'var(--border)',
-                    boxShadow: '0 14px 34px rgba(20, 17, 15, 0.14)',
-                    background: mainPhoto ? '#14110F' : 'var(--header-grad)',
-                  }}
-                  onPointerDown={(e) => {
-                    suppressClickRef.current = false;
-                    swipeStartRef.current = { serviceId: svc.id, x: e.clientX, y: e.clientY };
-                  }}
-                  onPointerUp={(e) => {
-                    const start = swipeStartRef.current;
-                    swipeStartRef.current = null;
-                    if (!start || start.serviceId !== svc.id) return;
-                    const dx = e.clientX - start.x;
-                    const dy = e.clientY - start.y;
-                    if (Math.abs(dx) >= 35 && Math.abs(dx) > Math.abs(dy)) {
-                      suppressClickRef.current = true;
-                      changePhoto(svc.id, photos.length, dx < 0 ? 1 : -1, false);
-                    }
-                  }}
-                  onPointerCancel={() => {
-                    swipeStartRef.current = null;
-                  }}
-                  onClick={() => {
-                    if (!mainPhoto) return;
-                    if (suppressClickRef.current) {
-                      suppressClickRef.current = false;
-                      return;
-                    }
-                    setLightboxUrl(mainPhoto);
                   }}
                 >
-                  {/* Foto cobrindo toda a área do card */}
-                  {mainPhoto && (
-                    <img
-                      src={mainPhoto}
-                      alt={svc.name}
-                      draggable={false}
-                      className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500"
-                    />
-                  )}
-
-                  {/* Gradiente escuro suave para leitura sobre a imagem */}
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/15" />
-
-                  {/* Topo: Categoria à esquerda + Contador único (apenas na 1ª carga) à direita */}
-                  <div className="relative z-10 flex items-center justify-between p-3.5">
-                    <span
-                      className="rounded-full bg-white/90 backdrop-blur-xs px-3 py-1 text-[11px] font-bold shadow-sm"
-                      style={{ color: 'var(--text)' }}
+                  <div className="flex items-start gap-3.5">
+                    {/* Miniatura clean da foto (sem ocupar o card inteiro) */}
+                    <div
+                      className="relative h-24 w-24 shrink-0 rounded-2xl overflow-hidden border bg-slate-100 cursor-pointer"
+                      style={{ borderColor: 'var(--border)' }}
+                      onClick={() => mainPhoto && setLightboxUrl(mainPhoto)}
                     >
-                      {svc.category_name}
-                    </span>
+                      {mainPhoto ? (
+                        <img
+                          src={mainPhoto}
+                          alt={svc.name}
+                          draggable={false}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div
+                          className="h-full w-full flex items-center justify-center text-white text-xs font-extrabold"
+                          style={{ background: 'var(--header-grad)' }}
+                        >
+                          {svc.name.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      {photos.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            changePhoto(svc.id, photos.length, 1, false);
+                          }}
+                          className="absolute bottom-1 right-1 rounded-full bg-black/65 px-1.5 py-0.5 text-[9.5px] font-bold text-white"
+                        >
+                          {photoIdx + 1}/{photos.length}
+                        </button>
+                      )}
+                    </div>
 
-                    {photos.length > 0 && (
-                      <span
-                        className={`pointer-events-none rounded-full bg-black/55 backdrop-blur-sm px-2.5 py-1 text-[11px] font-bold text-white transition-opacity duration-300 ${showCounter ? 'opacity-100' : 'opacity-0'
-                          }`}
-                      >
-                        {photoIdx + 1}/{photos.length}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Base: Nome + Valor + Botões translúcidos sobre a foto */}
-                  <div className="relative z-10 p-5 pt-16 text-center space-y-3">
-                    {photos.length > 1 && (
-                      <div className="flex items-center justify-center gap-1.5">
-                        {photos.map((_, idx) => {
-                          const isActive = idx === photoIdx;
-                          return (
-                            <button
-                              key={`${svc.id}-dot-${idx}`}
-                              type="button"
-                              aria-label={`Ir para foto ${idx + 1}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                changePhoto(svc.id, photos.length, idx, true);
-                              }}
-                              className={`h-1.5 rounded-full transition-all ${isActive ? 'w-5 bg-white' : 'w-1.5 bg-white/55 hover:bg-white/80'
-                                }`}
-                            />
-                          );
-                        })}
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="rounded-full px-2.5 py-0.5 text-[10px] font-bold truncate"
+                          style={{
+                            backgroundColor: 'var(--brand-soft)',
+                            color: 'var(--brand-primary)',
+                          }}
+                        >
+                          {svc.category_name}
+                        </span>
+                        <span className="text-[10.5px] font-semibold opacity-55 shrink-0">
+                          {svc.duration_minutes} min
+                        </span>
                       </div>
-                    )}
 
-                    <div className="space-y-1.5">
-                      <h3 className="text-[19px] font-extrabold tracking-tight leading-snug text-white drop-shadow-md">
+                      <h3 className="text-[15px] font-extrabold leading-snug truncate">
                         {svc.name}
                       </h3>
-                      <span className="inline-block rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-3.5 py-1 text-[13px] font-extrabold tracking-tight text-white shadow-sm">
-                        {svc.is_evaluation ? 'Avaliação Gratuita' : formatMoney(svc.price_cents)}
-                      </span>
-                    </div>
 
-                    <div className="flex items-center gap-2.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openBookingFor(svc);
-                        }}
-                        className="flex-1 rounded-full py-3.5 px-5 text-xs font-extrabold text-white backdrop-blur-md border border-white/30 shadow-lg transition active:scale-[0.98]"
-                        style={{
-                          backgroundColor: 'color-mix(in srgb, var(--brand-primary) 78%, transparent)',
-                        }}
-                      >
-                        Agendar este serviço
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDetailsModalService(svc);
-                        }}
-                        aria-label="Detalhes do serviço"
-                        title="Detalhes do serviço"
-                        className="h-11 w-11 shrink-0 rounded-full bg-white/18 hover:bg-white/28 backdrop-blur-md border border-white/35 text-white shadow-lg flex items-center justify-center transition active:scale-95"
-                      >
-                        <Info className="h-4 w-4" />
-                      </button>
+                      {svc.description && (
+                        <p className="text-[11.5px] opacity-65 line-clamp-2 leading-snug">
+                          {svc.description}
+                        </p>
+                      )}
+
+                      <p className="text-[14px] font-extrabold pt-0.5" style={{ color: 'var(--brand-primary)' }}>
+                        {svc.is_evaluation ? 'Avaliação Gratuita' : formatMoney(svc.price_cents)}
+                      </p>
                     </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openBookingFor(svc)}
+                      className="brand-btn flex-1 rounded-xl py-2.5 px-4 text-xs font-extrabold"
+                    >
+                      Agendar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDetailsModalService(svc)}
+                      aria-label="Detalhes do serviço"
+                      title="Detalhes do serviço"
+                      className="h-9 w-9 shrink-0 rounded-xl border bg-white flex items-center justify-center hover:bg-slate-50"
+                      style={{ borderColor: 'var(--border)' }}
+                    >
+                      <Info className="h-4 w-4 opacity-75" />
+                    </button>
                   </div>
                 </article>
               );

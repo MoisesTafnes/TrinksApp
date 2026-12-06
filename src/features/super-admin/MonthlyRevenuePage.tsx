@@ -3,12 +3,16 @@ import {
   CalendarClock,
   CheckCircle2,
   Copy,
+  CreditCard,
   ExternalLink,
   FileText,
+  FlaskConical,
   Plus,
+  QrCode,
   RefreshCw,
   TrendingUp,
 } from 'lucide-react';
+import { asaasService, type AsaasBillingType, type AsaasChargeResponse } from '../../infrastructure/asaasService';
 import { backend } from '../../infrastructure/backend';
 import {
   formatDateBR,
@@ -29,6 +33,13 @@ export function MonthlyRevenuePage() {
   const [monthlyFeeReais, setMonthlyFeeReais] = useState('99.90');
   const [dueDay, setDueDay] = useState('10');
   const [feedback, setFeedback] = useState('');
+
+  // Testador rápido Asaas Sandbox (PIX R$ 0,01 / Boleto R$ 3,00 / Cartão)
+  const [testType, setTestType] = useState<AsaasBillingType>('PIX');
+  const [testValue, setTestValue] = useState('0.01');
+  const [testLoading, setTestLoading] = useState(false);
+  const [testResult, setTestResult] = useState<AsaasChargeResponse | null>(null);
+  const [testError, setTestError] = useState('');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -101,7 +112,7 @@ export function MonthlyRevenuePage() {
       if (created.length === 0) {
         setFeedback('Todos os fornecedores já possuem boleto gerado para este mês.');
       } else {
-        setFeedback(`${created.length} boleto(s) Asaas gerado(s) automaticamente para ${selectedMonth}.`);
+        setFeedback(`${created.length} boleto(s) Asaas gerado(s) para ${selectedMonth}.`);
       }
       await loadData();
     } finally {
@@ -124,6 +135,46 @@ export function MonthlyRevenuePage() {
     }
   };
 
+  const handleSyncInvoiceWithAsaas = async (inv: AsaasInvoice) => {
+    setBusyId(inv.id);
+    setFeedback('');
+    try {
+      const synced = await asaasService.syncChargeStatus(inv.asaas_payment_id);
+      if (synced.localStatus !== inv.status) {
+        await backend.updateAsaasInvoiceStatus(inv.id, synced.localStatus);
+      }
+      setFeedback(`Asaas (${inv.asaas_payment_id}): status atual é ${synced.status}.`);
+      await loadData();
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Erro ao consultar Asaas.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateSandboxTest = async () => {
+    setTestLoading(true);
+    setTestError('');
+    setTestResult(null);
+    try {
+      const val = parseFloat(testValue.replace(',', '.') || '0.01');
+      const res = await asaasService.createCharge({
+        billingType: testType,
+        valueReais: val,
+        description: `Teste Sandbox Gendlez (${testType})`,
+        customer: {
+          name: 'Teste Sandbox Gendlez',
+          email: 'moises.tafnes@gmail.com',
+        },
+      });
+      setTestResult(res);
+    } catch (err) {
+      setTestError(err instanceof Error ? err.message : 'Erro ao gerar cobrança Sandbox.');
+    } finally {
+      setTestLoading(false);
+    }
+  };
+
   const statusBadge = (status: AsaasInvoiceStatus) => {
     switch (status) {
       case 'paid':
@@ -141,15 +192,15 @@ export function MonthlyRevenuePage() {
 
   return (
     <div className="space-y-4">
-      {/* Filtro de mês + ação */}
+      {/* Resumo Mensal Clean */}
       <section
-        className="rounded-[22px] border p-4 space-y-3"
+        className="rounded-[24px] border p-4 space-y-3.5 shadow-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
-            <h2 className="text-xs font-extrabold uppercase tracking-wider">Rentabilidade Mensal (Asaas)</h2>
+            <h2 className="text-xs font-extrabold uppercase tracking-wider">Rentabilidade Mensal</h2>
           </div>
           <input
             type="month"
@@ -160,32 +211,30 @@ export function MonthlyRevenuePage() {
           />
         </div>
 
-        {/* Cards resumo */}
         <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3 text-center">
-            <p className="text-[10px] font-bold uppercase text-emerald-800">Pago no Mês</p>
-            <p className="mt-1 text-sm font-extrabold text-emerald-900">{formatMoney(summary.paidCents)}</p>
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 p-3 text-center">
+            <p className="text-[10px] font-bold uppercase text-emerald-800">Pago</p>
+            <p className="mt-1 text-sm font-extrabold text-emerald-950">{formatMoney(summary.paidCents)}</p>
           </div>
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3 text-center">
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/75 p-3 text-center">
             <p className="text-[10px] font-bold uppercase text-amber-800">Previsto</p>
-            <p className="mt-1 text-sm font-extrabold text-amber-900">{formatMoney(summary.pendingCents)}</p>
+            <p className="mt-1 text-sm font-extrabold text-amber-950">{formatMoney(summary.pendingCents)}</p>
           </div>
-          <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-3 text-center">
-            <p className="text-[10px] font-bold uppercase text-rose-800">Em Atraso</p>
-            <p className="mt-1 text-sm font-extrabold text-rose-900">{formatMoney(summary.overdueCents)}</p>
+          <div className="rounded-2xl border border-rose-200 bg-rose-50/75 p-3 text-center">
+            <p className="text-[10px] font-bold uppercase text-rose-800">Vencido</p>
+            <p className="mt-1 text-sm font-extrabold text-rose-950">{formatMoney(summary.overdueCents)}</p>
           </div>
         </div>
 
-        {/* Gráfico comparativo do mês */}
-        <div className="space-y-2 pt-1">
-          <div className="flex justify-between text-[11px] font-bold opacity-70">
+        <div className="rounded-2xl bg-white/80 border p-3 space-y-2" style={{ borderColor: 'var(--border)' }}>
+          <div className="flex justify-between text-[11px] font-bold opacity-75">
             <span>Progresso de Recebimento</span>
-            <span>{summary.adherencePct}% recebido</span>
+            <span>{summary.adherencePct}% concluído</span>
           </div>
           {[
             { label: 'Recebido (Pago)', cents: summary.paidCents, color: '#059669' },
-            { label: 'A Receber (Boletos em Aberto)', cents: summary.pendingCents, color: '#D97706' },
-            { label: 'Vencido', cents: summary.overdueCents, color: '#E11D48' },
+            { label: 'A Receber', cents: summary.pendingCents, color: '#D97706' },
+            { label: 'Em Atraso', cents: summary.overdueCents, color: '#E11D48' },
           ].map((row) => (
             <div key={row.label} className="space-y-1">
               <div className="flex justify-between text-[10.5px] font-semibold">
@@ -208,15 +257,15 @@ export function MonthlyRevenuePage() {
 
       {/* Prospecção de datas de pagamento */}
       <section
-        className="rounded-[22px] border p-4 space-y-2.5"
+        className="rounded-[24px] border p-4 space-y-2.5 shadow-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex items-center gap-2">
           <CalendarClock className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
-          <h3 className="text-xs font-extrabold uppercase tracking-wider">Prospecção de Datas de Pagamento</h3>
+          <h3 className="text-xs font-extrabold uppercase tracking-wider">Prospecção de Pagamentos</h3>
         </div>
         {summary.projections.length === 0 ? (
-          <p className="text-xs opacity-60">Nenhuma data de pagamento prevista para {selectedMonth}.</p>
+          <p className="text-xs opacity-60">Nenhuma data prevista para {selectedMonth}.</p>
         ) : (
           <div className="space-y-1.5">
             {summary.projections.map((proj) => (
@@ -241,9 +290,133 @@ export function MonthlyRevenuePage() {
         )}
       </section>
 
-      {/* Geração automática de boletos Asaas */}
+      {/* Testador Asaas Sandbox: PIX R$ 0,01 / Boleto R$ 3,00 / Cartão */}
       <section
-        className="rounded-[22px] border p-4 space-y-3"
+        className="rounded-[24px] border p-4 space-y-3 shadow-xs"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <FlaskConical className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
+            <h3 className="text-xs font-extrabold uppercase tracking-wider">Asaas Sandbox (PIX / Boleto / Cartão)</h3>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5">
+          {(
+            [
+              { id: 'PIX', label: 'PIX (R$ 0,01)', defaultVal: '0.01', icon: QrCode },
+              { id: 'BOLETO', label: 'Boleto (R$ 3)', defaultVal: '3.00', icon: FileText },
+              { id: 'CREDIT_CARD', label: 'Cartão', defaultVal: '5.00', icon: CreditCard },
+            ] as const
+          ).map((opt) => {
+            const Icon = opt.icon;
+            const active = testType === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  setTestType(opt.id);
+                  setTestValue(opt.defaultVal);
+                }}
+                className="rounded-xl border py-2 px-2 text-[10.5px] font-bold flex items-center justify-center gap-1 transition"
+                style={
+                  active
+                    ? { backgroundColor: 'var(--brand-dark)', color: '#fff', borderColor: 'var(--brand-dark)' }
+                    : { backgroundColor: '#fff', borderColor: 'var(--border)' }
+                }
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={testValue}
+            onChange={(e) => setTestValue(e.target.value)}
+            placeholder="Valor (ex: 0.01 ou 3.00)"
+            className="flex-1 rounded-xl border bg-white px-3 py-2 text-xs font-bold"
+            style={{ borderColor: 'var(--border)' }}
+          />
+          <button
+            type="button"
+            disabled={testLoading}
+            onClick={handleCreateSandboxTest}
+            className="brand-btn rounded-xl px-4 py-2 text-xs font-extrabold"
+          >
+            {testLoading ? 'Gerando...' : 'Gerar no Asaas'}
+          </button>
+        </div>
+
+        {testError && (
+          <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">
+            {testError}
+          </p>
+        )}
+
+        {testResult && (
+          <div className="rounded-2xl border bg-white p-3.5 space-y-2.5" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-extrabold">ID: {testResult.id}</span>
+              <span className="rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-[10px] font-extrabold">
+                {testResult.status}
+              </span>
+            </div>
+
+            {testResult.pixQrCodeBase64 && (
+              <div className="flex flex-col items-center gap-2 py-2">
+                <img
+                  src={`data:image/png;base64,${testResult.pixQrCodeBase64}`}
+                  alt="QR Code PIX Asaas"
+                  className="h-36 w-36 rounded-xl border p-1 bg-white"
+                />
+                {testResult.pixCopyPaste && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(testResult.pixCopyPaste);
+                      setFeedback('Código PIX Copia e Cola copiado!');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-[11px] font-bold"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <Copy className="h-3 w-3" />
+                    Copiar PIX Copia e Cola
+                  </button>
+                )}
+              </div>
+            )}
+
+            {testResult.identificationField && (
+              <p className="rounded-xl bg-slate-50 px-2.5 py-2 text-[10.5px] font-mono break-all">
+                {testResult.identificationField}
+              </p>
+            )}
+
+            {(testResult.bankSlipUrl || testResult.invoiceUrl) && (
+              <a
+                href={testResult.bankSlipUrl || testResult.invoiceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-bold underline"
+                style={{ color: 'var(--brand-primary)' }}
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Abrir Checkout / Boleto no Asaas Sandbox
+              </a>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Boletos dos Fornecedores */}
+      <section
+        className="rounded-[24px] border p-4 space-y-3 shadow-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex items-center justify-between">
@@ -258,7 +431,7 @@ export function MonthlyRevenuePage() {
             style={{ borderColor: 'var(--border)' }}
           >
             <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-            Sincronizar
+            Atualizar
           </button>
         </div>
 
@@ -274,7 +447,7 @@ export function MonthlyRevenuePage() {
             />
           </div>
           <div>
-            <label className="block text-[10px] font-bold opacity-65 mb-1">Dia de Vencimento</label>
+            <label className="block text-[10px] font-bold opacity-65 mb-1">Dia Vencimento</label>
             <input
               type="number"
               min={1}
@@ -349,7 +522,7 @@ export function MonthlyRevenuePage() {
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <a
                       href={inv.boleto_url}
                       target="_blank"
@@ -357,24 +530,33 @@ export function MonthlyRevenuePage() {
                       className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 underline"
                     >
                       <ExternalLink className="h-3 w-3" />
-                      Ver Boleto Asaas
+                      Ver Boleto
                     </a>
 
-                    {inv.status !== 'paid' ? (
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         disabled={busyId === inv.id}
-                        onClick={() => handleStatusChange(inv, 'paid')}
-                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 text-white px-3 py-1.5 text-[11px] font-extrabold hover:bg-emerald-700 disabled:opacity-60"
+                        onClick={() => handleSyncInvoiceWithAsaas(inv)}
+                        className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[10.5px] font-bold bg-slate-50 hover:bg-slate-100"
+                        style={{ borderColor: 'var(--border)' }}
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {busyId === inv.id ? 'Atualizando...' : 'Confirmar Pago'}
+                        <RefreshCw className={`h-3 w-3 ${busyId === inv.id ? 'animate-spin' : ''}`} />
+                        Sincronizar
                       </button>
-                    ) : (
-                      <span className="text-[10.5px] font-bold text-emerald-700">
-                        Pago {inv.paid_at ? `em ${formatDateBR(inv.paid_at.slice(0, 10))}` : ''}
-                      </span>
-                    )}
+
+                      {inv.status !== 'paid' && (
+                        <button
+                          type="button"
+                          disabled={busyId === inv.id}
+                          onClick={() => handleStatusChange(inv, 'paid')}
+                          className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 text-white px-2.5 py-1 text-[10.5px] font-extrabold hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          Marcar Pago
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
