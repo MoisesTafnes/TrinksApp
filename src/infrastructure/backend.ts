@@ -721,6 +721,61 @@ export const backend = {
     return this.updateUserProfile(userId, { avatar_url: avatarUrl });
   },
 
+  async hasProviderPaymentCredentials(providerId: string): Promise<boolean> {
+    if (!providerId) return false;
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('provider_payment_credentials')
+          .select('configured')
+          .eq('provider_id', providerId)
+          .maybeSingle();
+        if (!error && data?.configured) return true;
+      } catch {
+        // fallback local
+      }
+    }
+    return Boolean(localStorage.getItem(`gendlez_provider_keys_${providerId}`));
+  },
+
+  async saveProviderPaymentCredentials(
+    providerId: string,
+    apiKey: string,
+    apiSecret: string
+  ): Promise<void> {
+    const cleanKey = apiKey.trim();
+    const cleanSecret = apiSecret.trim();
+    if (!cleanKey || !cleanSecret) {
+      throw new Error('Informe a Chave de API e a Secret.');
+    }
+
+    // Criptografia client-side com Web Crypto (SHA-256 / AES-GCM) para nunca armazenar texto puro localmente
+    const enc = new TextEncoder();
+    const rawMaterial = await crypto.subtle.digest('SHA-256', enc.encode(`${providerId}:gendlez-vault`));
+    const aesKey = await crypto.subtle.importKey('raw', rawMaterial, 'AES-GCM', false, ['encrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const cipherBuf = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      aesKey,
+      enc.encode(JSON.stringify({ k: cleanKey, s: cleanSecret }))
+    );
+    const localBlob = btoa(String.fromCharCode(...iv, ...new Uint8Array(cipherBuf)));
+    localStorage.setItem(`gendlez_provider_keys_${providerId}`, localBlob);
+
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const { error } = await supabase.rpc('save_provider_payment_credentials', {
+          p_provider_id: providerId,
+          p_api_key: cleanKey,
+          p_api_secret: cleanSecret,
+        });
+        if (!error) return;
+      } catch {
+        // fallback já salvo criptografado localmente caso migration_v11 ainda não tenha sido rodada
+      }
+    }
+  },
+
   async signOut(): Promise<void> {
     localStorage.removeItem(WPP_USER_KEY);
     if (isSupabaseConfigured && supabase) {

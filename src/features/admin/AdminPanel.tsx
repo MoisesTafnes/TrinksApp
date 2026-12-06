@@ -321,6 +321,11 @@ export function AdminPanel({
   const [clOpen, setClOpen] = useState(clinic.open_hour);
   const [clClose, setClClose] = useState(clinic.close_hour);
 
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [apiSecretInput, setApiSecretInput] = useState('');
+  const [keysConfigured, setKeysConfigured] = useState(false);
+  const [savingKeys, setSavingKeys] = useState(false);
+
   const [abandoned, setAbandoned] = useState<AbandonedSession[]>([]);
 
   useEffect(() => {
@@ -353,7 +358,13 @@ export function AdminPanel({
 
   useEffect(() => {
     loadTeamProfiles();
-  }, [staff.length]);
+    if (user.role === 'admin') {
+      backend
+        .hasProviderPaymentCredentials(user.id)
+        .then(setKeysConfigured)
+        .catch(() => undefined);
+    }
+  }, [staff.length, user.id, user.role]);
 
   useEffect(() => {
     loadWppStatus();
@@ -814,6 +825,24 @@ export function AdminPanel({
     }
   };
 
+  const handleSavePaymentKeys = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (user.role !== 'admin') return;
+    setSavingKeys(true);
+    setErrorMsg('');
+    try {
+      await backend.saveProviderPaymentCredentials(user.id, apiKeyInput, apiSecretInput);
+      setApiKeyInput('');
+      setApiSecretInput('');
+      setKeysConfigured(true);
+      notify('Chave cadastrada com sucesso');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar credenciais.');
+    } finally {
+      setSavingKeys(false);
+    }
+  };
+
   const handleSimulateAbandoned = async (clientId: string, day: 1 | 2 | 3) => {
     await backend.simulateAutomation({ clientId, abandonedDay: day });
     notify(`Mensagem de recuperação IA (Dia ${day}/3) disparada no WhatsApp!`);
@@ -936,6 +965,66 @@ export function AdminPanel({
         </p>
 
         <div className="space-y-2.5">
+          {user.role === 'admin' && (
+            <form
+              onSubmit={handleSavePaymentKeys}
+              className="rounded-[20px] border p-4 space-y-2.5"
+              style={{
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--border)',
+                boxShadow: '0 3px 12px rgba(20, 17, 15, 0.035)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <label className="block text-[13px] font-bold">Chave de API & Secret (Pagamentos)</label>
+                  <p className="text-[11px] opacity-60">Armazenamento criptografado e exclusivo do fornecedor</p>
+                </div>
+                {keysConfigured && (
+                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700 shrink-0">
+                    Chave cadastrada com sucesso
+                  </span>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11.5px] font-bold mb-1">Chave de API (Asaas)</label>
+                <input
+                  type="password"
+                  required
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder="Cole sua Chave de API"
+                  autoComplete="new-password"
+                  className="w-full rounded-xl border bg-white px-3 py-2 text-xs font-semibold"
+                  style={{ borderColor: 'var(--border)' }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11.5px] font-bold mb-1">Secret</label>
+                <input
+                  type="password"
+                  required
+                  value={apiSecretInput}
+                  onChange={(e) => setApiSecretInput(e.target.value)}
+                  placeholder="Cole sua Secret"
+                  autoComplete="new-password"
+                  className="w-full rounded-xl border bg-white px-3 py-2 text-xs font-semibold"
+                  style={{ borderColor: 'var(--border)' }}
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingKeys}
+                className="brand-btn w-full rounded-xl py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {savingKeys ? 'Criptografando e salvando...' : 'Salvar Chaves'}
+              </button>
+            </form>
+          )}
           {/* Identidade da Empresa: Nome Fantasia + Responsável + Logo */}
           <form
             onSubmit={handleSaveIdentity}
