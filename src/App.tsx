@@ -279,6 +279,8 @@ export default function App() {
 
   const handleLogout = async () => {
     await backend.signOut();
+    localStorage.removeItem('gendlez_bound_provider_v1');
+    setBoundProviderSlug('');
     setUser(null);
     setSandboxRole(null);
     setActiveTab('home');
@@ -305,8 +307,8 @@ export default function App() {
 
   if (!authLoaded || !clinic) {
     return (
-      <div className="login-wrap items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-6 w-full max-w-[260px]">
+      <div className="login-wrap !flex min-h-dvh flex-col items-center justify-center p-6">
+        <div className="my-auto flex flex-col items-center gap-6 w-full max-w-[260px]">
           <img
             src="/logo-gendlez-login.png"
             alt="Gendlez"
@@ -337,7 +339,11 @@ export default function App() {
       <>
         <LoginScreen
           clinicName={clinic.name}
-          boundProviderName={boundProviderSlug ? clinic.name : null}
+          boundProviderName={
+            boundProviderSlug && (window.location.search.includes('fornecedor=') || window.location.search.includes('studio='))
+              ? clinic.name
+              : null
+          }
           onAuthenticated={(loggedUser) => {
             setUser(loggedUser);
             setActiveTab('home');
