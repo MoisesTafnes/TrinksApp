@@ -20,6 +20,7 @@ import {
   formatMoney,
   isAdminRole,
   isStaffOrAdminRole,
+  isSuperAdminRole,
   type ClinicSettings,
   type Product,
   type ProductOrder,
@@ -702,6 +703,11 @@ export function ProductsPage({
 
                     <div className="p-5 space-y-3">
                       <div className="text-center space-y-1">
+                        {isSuperAdminRole(user.role) && (
+                          <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[9.5px] font-bold text-slate-600">
+                            ID Produto: #{prod.id}
+                          </span>
+                        )}
                         <div className="flex justify-center">
                           <span
                             className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold"

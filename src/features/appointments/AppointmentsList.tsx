@@ -19,6 +19,7 @@ import {
   getEffectiveCreditStatus,
   hoursUntilAppointment,
   isStaffOrAdminRole,
+  isSuperAdminRole,
   type Appointment,
   type Service,
   type User,
@@ -230,6 +231,13 @@ export function AppointmentsList({
                 </div>
 
                 {/* Título centralizado */}
+                {isSuperAdminRole(user.role) && (
+                  <div className="flex justify-center">
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[9.5px] font-bold text-slate-600">
+                      ID Agendamento: #{appt.id}
+                    </span>
+                  </div>
+                )}
                 <h3 className="text-[16px] font-extrabold text-center leading-snug">
                   {appt.service_name}
                 </h3>

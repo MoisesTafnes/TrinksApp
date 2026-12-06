@@ -329,6 +329,9 @@ export function SuperAdminPanel({ currentUser, onProfilesChanged }: SuperAdminPa
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${roleBadgeClass(p.role)}`}>
                         {getRoleDisplayLabel(p.role)}
                       </span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[9.5px] font-bold text-slate-600">
+                        ID: {p.id.slice(0, 8)}
+                      </span>
                     </div>
                     <p className="text-[11px] opacity-65 truncate">{p.email}</p>
                     {p.phone && <p className="text-[10.5px] opacity-55">{p.phone}</p>}

@@ -170,32 +170,40 @@ export function LoginScreen({ clinicName: _clinicName, boundProviderName, onAuth
               </span>
             </div>
           )}
-          {/* Logo Gendlez com coreografia inspirada no vídeo (entrada, brilho deslizante e estrela do G) */}
+          {/* Logo Gendlez: G gira o relógio, estrela percorre o círculo do G até parar, e "endlez" sai de dentro do G para a direita (1x ao carregar) */}
           <div className="flex justify-center">
-            <div className="relative inline-flex items-center justify-center overflow-hidden rounded-2xl px-2 py-1 gendlez-logo-anim">
-              <img
-                src="/logo-gendlez-login.png"
-                alt="Gendlez"
-                className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_10px_24px_rgba(30,23,18,0.16)]"
-              />
-              {/* Feixe de luz dourado varrendo a logo */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-14 bg-gradient-to-r from-transparent via-amber-200/75 to-transparent blur-[2px] gendlez-logo-sweep"
-              />
-              {/* Estrelinha brilhante posicionada sobre a ponta superior direita do G */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-[4%] left-[33%] h-7 w-7 flex items-center justify-center gendlez-star-anim"
-              >
-                <span className="absolute inset-0 rounded-full bg-amber-300/65 blur-md" />
-                <svg
-                  viewBox="0 0 24 24"
-                  className="relative h-5 w-5 text-amber-200 drop-shadow-[0_0_10px_rgba(251,191,36,0.98)]"
-                  fill="currentColor"
+            <div className="relative inline-flex items-center justify-center">
+              {/* Emblema G com ponteiro girando */}
+              <div className="relative z-10 shrink-0 gendlez-emblem-once">
+                <img
+                  src="/logo-gendlez-v1.png"
+                  alt="G"
+                  className="h-20 sm:h-24 w-20 sm:w-24 object-contain drop-shadow-[0_10px_22px_rgba(30,23,18,0.16)]"
+                />
+                {/* Ponteiro sutil girando no centro do G */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[46%] left-[47%] h-4 w-0.5 origin-bottom -translate-x-1/2 -translate-y-full rounded-full bg-[#7A4329]/70 gendlez-clock-once"
+                />
+                {/* Estrelinha percorrendo o círculo do G até sua posição final */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[4%] right-[4%] h-7 w-7 flex items-center justify-center gendlez-star-once"
                 >
-                  <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
-                </svg>
+                  <span className="absolute inset-0 rounded-full bg-amber-300/60 blur-md" />
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="relative h-5 w-5 text-amber-200 drop-shadow-[0_0_10px_rgba(251,191,36,0.98)]"
+                    fill="currentColor"
+                  >
+                    <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
+                  </svg>
+                </span>
+              </div>
+
+              {/* Texto "endlez" saindo de dentro do G para a direita */}
+              <span className="gendlez-wordmark-once -ml-2 text-[38px] sm:text-[44px] font-extrabold tracking-[-0.03em] text-[#2A1822] select-none leading-none">
+                endlez
               </span>
             </div>
           </div>

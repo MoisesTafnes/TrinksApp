@@ -162,74 +162,130 @@ body {
   scrollbar-width: none;
 }
 
-@keyframes gendlezLogoEntrance {
+@keyframes gendlezEmblemIn {
   0% {
     opacity: 0;
-    transform: scale(0.86) translateY(8px);
+    transform: translateX(48px) scale(0.82);
   }
-  22% {
+  28% {
     opacity: 1;
-    transform: scale(1.04) translateY(0);
+    transform: translateX(48px) scale(1.06);
   }
-  45% {
-    transform: scale(1) translateY(0);
+  58% {
+    transform: translateX(0px) scale(1);
   }
   100% {
-    transform: scale(1) translateY(0);
+    opacity: 1;
+    transform: translateX(0px) scale(1);
   }
 }
 
-@keyframes gendlezSweep {
-  0%, 15% {
-    transform: translateX(-130%) skewX(-22deg);
+@keyframes gendlezWordmarkReveal {
+  0%, 34% {
     opacity: 0;
+    transform: translateX(-36px) scaleX(0.7);
+    clip-path: inset(0 100% 0 0);
   }
-  32% {
-    opacity: 0.9;
-  }
-  58% {
-    transform: translateX(220%) skewX(-22deg);
-    opacity: 0;
+  65% {
+    opacity: 1;
+    transform: translateX(0px) scaleX(1);
+    clip-path: inset(0 0% 0 0);
   }
   100% {
-    transform: translateX(220%) skewX(-22deg);
-    opacity: 0;
+    opacity: 1;
+    transform: translateX(0px) scaleX(1);
+    clip-path: inset(0 0% 0 0);
   }
 }
 
-@keyframes gendlezStarBurst {
-  0%, 42% {
+@keyframes gendlezStarOrbit {
+  0% {
     opacity: 0;
-    transform: scale(0.2) rotate(-35deg);
+    transform: translate(-42px, 34px) scale(0.3) rotate(0deg);
   }
-  58% {
+  25% {
     opacity: 1;
-    transform: scale(1.25) rotate(0deg);
+    transform: translate(-56px, 2px) scale(1.1) rotate(90deg);
+  }
+  48% {
+    opacity: 1;
+    transform: translate(-30px, -22px) scale(1.2) rotate(180deg);
   }
   72% {
-    opacity: 0.95;
-    transform: scale(0.95) rotate(8deg);
-  }
-  86% {
     opacity: 1;
-    transform: scale(1.1) rotate(0deg);
+    transform: translate(0px, 0px) scale(1.15) rotate(270deg);
+  }
+  88% {
+    opacity: 1;
+    transform: translate(0px, 0px) scale(0.95) rotate(360deg);
   }
   100% {
-    opacity: 0.9;
-    transform: scale(1) rotate(0deg);
+    opacity: 1;
+    transform: translate(0px, 0px) scale(1) rotate(360deg);
   }
 }
 
-.gendlez-logo-anim {
-  animation: gendlezLogoEntrance 4.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+@keyframes gendlezClockSweep {
+  0% {
+    transform: rotate(0deg);
+  }
+  70% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
-.gendlez-logo-sweep {
-  animation: gendlezSweep 5.5s ease-in-out infinite;
+@keyframes gendlezLoadingBar {
+  0% {
+    width: 10%;
+  }
+  50% {
+    width: 78%;
+  }
+  100% {
+    width: 100%;
+  }
 }
 
-.gendlez-star-anim {
-  animation: gendlezStarBurst 6s ease-in-out infinite;
+@keyframes gendlezLoadingStar {
+  0% {
+    left: 10%;
+    transform: translate(-50%, -50%) rotate(0deg) scale(0.95);
+  }
+  50% {
+    left: 78%;
+    transform: translate(-50%, -50%) rotate(180deg) scale(1.15);
+  }
+  100% {
+    left: 98%;
+    transform: translate(-50%, -50%) rotate(360deg) scale(1);
+  }
+}
+
+.gendlez-emblem-once {
+  animation: gendlezEmblemIn 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gendlez-wordmark-once {
+  animation: gendlezWordmarkReveal 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gendlez-star-once {
+  animation: gendlezStarOrbit 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gendlez-clock-once {
+  animation: gendlezClockSweep 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gendlez-loading-bar {
+  animation: gendlezLoadingBar 1.8s ease-in-out infinite;
+}
+
+.gendlez-loading-star {
+  animation: gendlezLoadingStar 1.8s ease-in-out infinite;
 }
 
 .install-banner {
@@ -302,72 +358,128 @@ body {
   scrollbar-width: none;
 }
 
-@keyframes gendlezLogoEntrance {
+@keyframes gendlezEmblemIn {
   0% {
     opacity: 0;
-    transform: scale(0.86) translateY(8px);
+    transform: translateX(48px) scale(0.82);
   }
-  22% {
+  28% {
     opacity: 1;
-    transform: scale(1.04) translateY(0);
+    transform: translateX(48px) scale(1.06);
   }
-  45% {
-    transform: scale(1) translateY(0);
+  58% {
+    transform: translateX(0px) scale(1);
   }
   100% {
-    transform: scale(1) translateY(0);
+    opacity: 1;
+    transform: translateX(0px) scale(1);
   }
 }
 
-@keyframes gendlezSweep {
-  0%, 15% {
-    transform: translateX(-130%) skewX(-22deg);
+@keyframes gendlezWordmarkReveal {
+  0%, 34% {
     opacity: 0;
+    transform: translateX(-36px) scaleX(0.7);
+    clip-path: inset(0 100% 0 0);
   }
-  32% {
-    opacity: 0.9;
-  }
-  58% {
-    transform: translateX(220%) skewX(-22deg);
-    opacity: 0;
+  65% {
+    opacity: 1;
+    transform: translateX(0px) scaleX(1);
+    clip-path: inset(0 0% 0 0);
   }
   100% {
-    transform: translateX(220%) skewX(-22deg);
-    opacity: 0;
+    opacity: 1;
+    transform: translateX(0px) scaleX(1);
+    clip-path: inset(0 0% 0 0);
   }
 }
 
-@keyframes gendlezStarBurst {
-  0%, 42% {
+@keyframes gendlezStarOrbit {
+  0% {
     opacity: 0;
-    transform: scale(0.2) rotate(-35deg);
+    transform: translate(-42px, 34px) scale(0.3) rotate(0deg);
   }
-  58% {
+  25% {
     opacity: 1;
-    transform: scale(1.25) rotate(0deg);
+    transform: translate(-56px, 2px) scale(1.1) rotate(90deg);
+  }
+  48% {
+    opacity: 1;
+    transform: translate(-30px, -22px) scale(1.2) rotate(180deg);
   }
   72% {
-    opacity: 0.95;
-    transform: scale(0.95) rotate(8deg);
-  }
-  86% {
     opacity: 1;
-    transform: scale(1.1) rotate(0deg);
+    transform: translate(0px, 0px) scale(1.15) rotate(270deg);
+  }
+  88% {
+    opacity: 1;
+    transform: translate(0px, 0px) scale(0.95) rotate(360deg);
   }
   100% {
-    opacity: 0.9;
-    transform: scale(1) rotate(0deg);
+    opacity: 1;
+    transform: translate(0px, 0px) scale(1) rotate(360deg);
   }
 }
 
-.gendlez-logo-anim {
-  animation: gendlezLogoEntrance 4.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+@keyframes gendlezClockSweep {
+  0% {
+    transform: rotate(0deg);
+  }
+  70% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
-.gendlez-logo-sweep {
-  animation: gendlezSweep 5.5s ease-in-out infinite;
+@keyframes gendlezLoadingBar {
+  0% {
+    width: 10%;
+  }
+  50% {
+    width: 78%;
+  }
+  100% {
+    width: 100%;
+  }
 }
 
-.gendlez-star-anim {
-  animation: gendlezStarBurst 6s ease-in-out infinite;
+@keyframes gendlezLoadingStar {
+  0% {
+    left: 10%;
+    transform: translate(-50%, -50%) rotate(0deg) scale(0.95);
+  }
+  50% {
+    left: 78%;
+    transform: translate(-50%, -50%) rotate(180deg) scale(1.15);
+  }
+  100% {
+    left: 98%;
+    transform: translate(-50%, -50%) rotate(360deg) scale(1);
+  }
+}
+
+.gendlez-emblem-once {
+  animation: gendlezEmblemIn 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gendlez-wordmark-once {
+  animation: gendlezWordmarkReveal 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gendlez-star-once {
+  animation: gendlezStarOrbit 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gendlez-clock-once {
+  animation: gendlezClockSweep 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.gendlez-loading-bar {
+  animation: gendlezLoadingBar 1.8s ease-in-out infinite;
+}
+
+.gendlez-loading-star {
+  animation: gendlezLoadingStar 1.8s ease-in-out infinite;
 }

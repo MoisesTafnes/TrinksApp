@@ -176,7 +176,7 @@ export default function App() {
 
   const loadCatalog = useCallback(
     async (explicitProviderId?: string) => {
-      const pid = explicitProviderId ?? (await resolveProviderScope(user));
+      const pid = explicitProviderId ?? (await resolveProviderScope(null));
       const [cl, cats, svcs, st, prods] = await Promise.all([
         backend.getClinic(pid),
         backend.getCategories(pid),
@@ -191,7 +191,7 @@ export default function App() {
       setStaff(st);
       setProducts(prods);
     },
-    [resolveProviderScope, user]
+    [resolveProviderScope]
   );
 
   const loadAppointments = useCallback(
@@ -256,7 +256,7 @@ export default function App() {
       });
       return () => listener.subscription.unsubscribe();
     }
-  }, [loadCatalog]);
+  }, []);
 
   useEffect(() => {
     if (!authLoaded) return;
@@ -275,7 +275,7 @@ export default function App() {
         })
         .catch(() => undefined);
     }
-  }, [user?.id, user?.role, authLoaded, selectedProviderId, loadAppointments, loadCatalog, resolveProviderScope]);
+  }, [user?.id, user?.role, authLoaded, selectedProviderId, boundProviderSlug]);
 
   const handleLogout = async () => {
     await backend.signOut();
@@ -306,9 +306,27 @@ export default function App() {
   if (!authLoaded || !clinic) {
     return (
       <div className="login-wrap items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-3">
-          <img src="/logo-gendlez-v1.png" alt="Gendlez" className="h-24 w-24 object-contain animate-pulse drop-shadow-xl" />
-          <p className="text-xs font-semibold text-[#5B4D40]">Carregando seu espaço...</p>
+        <div className="flex flex-col items-center gap-6 w-full max-w-[260px]">
+          <img
+            src="/logo-gendlez-login.png"
+            alt="Gendlez"
+            className="h-20 w-auto object-contain drop-shadow-[0_10px_24px_rgba(30,23,18,0.16)]"
+          />
+          <div className="relative w-full h-2 rounded-full bg-[#E6D8CA]/80 overflow-visible">
+            <div className="h-full rounded-full bg-gradient-to-r from-[#8E5238] via-[#B87A56] to-[#D4A359] gendlez-loading-bar" />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 gendlez-loading-star"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5 text-amber-300 drop-shadow-[0_0_8px_rgba(212,163,89,0.95)]"
+                fill="currentColor"
+              >
+                <path d="M12 1L14.6 9.4L23 12L14.6 14.6L12 23L9.4 14.6L1 12L9.4 9.4L12 1Z" />
+              </svg>
+            </span>
+          </div>
         </div>
       </div>
     );

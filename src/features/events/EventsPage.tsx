@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { backend } from '../../infrastructure/backend';
-import { formatDateBR, formatMoney, isAdminRole, type ClinicSettings, type StudioEvent, type User } from '../../domain/types';
+import { formatDateBR, formatMoney, isAdminRole, isSuperAdminRole, type ClinicSettings, type StudioEvent, type User } from '../../domain/types';
 import { normalizeBrWhatsApp } from '../booking/BookingHome';
 
 interface EventsPageProps {
@@ -344,6 +344,13 @@ export function EventsPage({ user, clinic, events, onRefresh }: EventsPageProps)
                 )}
 
                 <div className="p-5 space-y-3.5">
+                  {isSuperAdminRole(user.role) && (
+                    <div className="flex justify-center">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[9.5px] font-bold text-slate-600">
+                        ID Evento: #{ev.id}
+                      </span>
+                    </div>
+                  )}
                   {!ev.image_url && (
                     <div className="flex items-center justify-center gap-2">
                       <span

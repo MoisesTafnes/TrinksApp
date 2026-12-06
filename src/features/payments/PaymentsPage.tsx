@@ -9,6 +9,7 @@ import {
   formatMoney,
   getEffectiveCreditStatus,
   isStaffOrAdminRole,
+  isSuperAdminRole,
   paidSoFarCents,
   type Appointment,
   type AsaasInvoice,
@@ -257,6 +258,11 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
+                    {isSuperAdminRole(user.role) && (
+                      <span className="inline-block mb-1 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[9.5px] font-bold text-slate-600">
+                        ID Pagamento: #{inv.id}
+                      </span>
+                    )}
                     <p className="text-xs font-extrabold truncate">{servicePart}</p>
                     <p className="text-[10.5px] opacity-65 truncate">
                       Pagador: <strong>{payerPart}</strong>
@@ -398,6 +404,13 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
                   </span>
                 </div>
 
+                {isSuperAdminRole(user.role) && (
+                  <div className="flex justify-center">
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[9.5px] font-bold text-slate-600">
+                      ID Pagamento/Agenda: #{appt.id}
+                    </span>
+                  </div>
+                )}
                 <h3 className="text-[16px] font-extrabold text-center leading-snug">
                   {appt.service_name}
                 </h3>

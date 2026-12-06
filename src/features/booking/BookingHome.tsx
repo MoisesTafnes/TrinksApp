@@ -15,6 +15,7 @@ import {
   calcDepositCents,
   formatDateBR,
   formatMoney,
+  isSuperAdminRole,
   type Appointment,
   type Category,
   type ClinicSettings,
@@ -504,6 +505,11 @@ export function BookingHome({
                   {/* Corpo centralizado com tabela limpa */}
                   <div className="p-4 space-y-3.5 text-center">
                     <div className="space-y-1">
+                      {isSuperAdminRole(user.role) && (
+                        <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[9.5px] font-bold text-slate-600">
+                          ID Serviço: #{svc.id}
+                        </span>
+                      )}
                       <h3 className="text-[17px] font-extrabold text-[#1E1712] leading-snug">
                         {svc.name}
                       </h3>
