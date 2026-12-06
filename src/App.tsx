@@ -8,7 +8,6 @@ import {
   FlaskConical,
   LogOut,
   MessageCircle,
-  ScrollText,
   ShoppingBag,
   Sparkles,
   TrendingUp,
@@ -258,7 +257,7 @@ export default function App() {
   };
   const isSuperView = isSuperAdminRole(effectiveUser.role);
   const appointmentsLabel = isSuperView
-    ? 'Rentabilidade'
+    ? 'Receita'
     : effectiveUser.role === 'client'
       ? 'Agendas'
       : 'Agendados';
@@ -266,7 +265,7 @@ export default function App() {
   const navItems: Array<{ id: ActiveTab; label: string; icon: typeof Calendar }> = [
     {
       id: 'home',
-      label: isSuperView ? 'Visão Geral' : 'Agenda',
+      label: isSuperView ? 'Geral' : 'Agenda',
       icon: isSuperView ? BarChart3 : Calendar,
     },
     {
@@ -277,7 +276,6 @@ export default function App() {
     { id: 'products', label: 'Produtos', icon: ShoppingBag },
     { id: 'payments', label: 'Pagamentos', icon: CreditCard },
     { id: 'events', label: 'Eventos', icon: Sparkles },
-    ...(isSuperView ? [{ id: 'logs' as ActiveTab, label: 'Logs', icon: ScrollText }] : []),
     { id: 'profile', label: 'Perfil', icon: UserIcon },
   ];
 
@@ -286,16 +284,28 @@ export default function App() {
       ? { eyebrow: 'Plataforma Gendlez • Super admin', title: 'Visão geral' }
       : { eyebrow: 'AGENDAMENTO', title: 'Escolha seu tratamento' },
     appointments: isSuperView
-      ? { eyebrow: 'FINANCEIRO ASAAS', title: 'Rentabilidade Mensal' }
+      ? { eyebrow: 'Plataforma Gendlez • Financeiro', title: 'Rentabilidade Mensal' }
       : {
           eyebrow: effectiveUser.role === 'client' ? 'MINHA AGENDA' : 'PAINEL',
           title: effectiveUser.role === 'client' ? 'Minhas Agendas' : 'Agendamentos',
         },
-    products: { eyebrow: 'LOJA', title: 'Produtos' },
-    payments: { eyebrow: 'FINANCEIRO', title: 'Pagamentos' },
-    events: { eyebrow: 'STUDIO', title: 'Eventos' },
-    logs: { eyebrow: 'AUDITORIA', title: 'Logs do Sistema' },
-    profile: { eyebrow: 'CONTA', title: 'Perfil' },
+    products: {
+      eyebrow: isSuperView ? 'Plataforma Gendlez • Catálogo' : 'LOJA',
+      title: 'Produtos',
+    },
+    payments: {
+      eyebrow: isSuperView ? 'Plataforma Gendlez • Caixa' : 'FINANCEIRO',
+      title: 'Pagamentos',
+    },
+    events: {
+      eyebrow: isSuperView ? 'Plataforma Gendlez • Agenda' : 'EVENTOS',
+      title: 'Eventos',
+    },
+    logs: { eyebrow: 'Plataforma Gendlez • Auditoria', title: 'Logs do Sistema' },
+    profile: {
+      eyebrow: isSuperView ? 'Plataforma Gendlez • Conta' : 'CONTA',
+      title: 'Perfil',
+    },
   };
 
   return (
@@ -700,7 +710,7 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-2xl text-[9.5px] font-bold transition"
+                className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-2xl text-[9px] font-semibold transition"
                 style={
                   active
                     ? { backgroundColor: '#A87651', color: '#fff' }
@@ -708,7 +718,7 @@ export default function App() {
                 }
               >
                 <Icon className="h-[17px] w-[17px]" />
-                <span className="truncate max-w-full px-0.5">{item.label}</span>
+                <span className="leading-tight whitespace-nowrap">{item.label}</span>
               </button>
             );
           })}

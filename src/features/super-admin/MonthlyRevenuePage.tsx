@@ -443,49 +443,101 @@ export function MonthlyRevenuePage() {
           />
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 p-3 text-center">
-            <p className="text-[10px] font-bold uppercase text-emerald-800">Pago</p>
-            <p className="mt-1 text-sm font-extrabold text-emerald-950">{formatMoney(summary.paidCents)}</p>
-          </div>
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/75 p-3 text-center">
-            <p className="text-[10px] font-bold uppercase text-amber-800">Pendente</p>
-            <p className="mt-1 text-sm font-extrabold text-amber-950">{formatMoney(summary.pendingCents)}</p>
-          </div>
-          <div className="rounded-2xl border border-rose-200 bg-rose-50/75 p-3 text-center">
-            <p className="text-[10px] font-bold uppercase text-rose-800">Vencido</p>
-            <p className="mt-1 text-sm font-extrabold text-rose-950">{formatMoney(summary.overdueCents)}</p>
-          </div>
+        {/* Cards horizontais estilo SJSuite */}
+        <div className="space-y-2">
+          {[
+            {
+              title: 'Recebido no mês',
+              subtitle: 'Pagamentos confirmados',
+              value: formatMoney(summary.paidCents),
+              icon: CheckCircle2,
+              iconBg: 'bg-emerald-50 text-emerald-700',
+              valueColor: 'text-emerald-800',
+            },
+            {
+              title: 'Pendente de pagamento',
+              subtitle: 'Aguardando confirmação',
+              value: formatMoney(summary.pendingCents),
+              icon: Clock,
+              iconBg: 'bg-amber-50 text-amber-700',
+              valueColor: 'text-amber-800',
+            },
+            {
+              title: 'Em atraso',
+              subtitle: 'Cobranças vencidas',
+              value: formatMoney(summary.overdueCents),
+              icon: AlertTriangle,
+              iconBg: 'bg-rose-50 text-rose-700',
+              valueColor: 'text-rose-800',
+            },
+          ].map((card) => {
+            const Icon = card.icon;
+            return (
+              <div
+                key={card.title}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[#EAE0D5] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${card.iconBg}`}>
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1E1712] truncate">{card.title}</p>
+                    <p className="text-[11px] text-[#7A6B5E] truncate">{card.subtitle}</p>
+                  </div>
+                </div>
+                <span className={`text-sm font-extrabold tabular-nums shrink-0 ${card.valueColor}`}>
+                  {card.value}
+                </span>
+              </div>
+            );
+          })}
         </div>
 
-        {/* Valores separados por PIX, Boleto e Cartão */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-2xl border bg-white p-2.5 text-center" style={{ borderColor: 'var(--border)' }}>
-            <div className="flex items-center justify-center gap-1 text-[10px] font-bold opacity-65">
-              <QrCode className="h-3 w-3 text-emerald-600" />
-              <span>PIX</span>
-            </div>
-            <p className="mt-1 text-xs font-extrabold text-emerald-800">{formatMoney(summary.pixPaidCents)}</p>
-            <p className="text-[9.5px] opacity-55">Pend: {formatMoney(summary.pixPendingCents)}</p>
-          </div>
-
-          <div className="rounded-2xl border bg-white p-2.5 text-center" style={{ borderColor: 'var(--border)' }}>
-            <div className="flex items-center justify-center gap-1 text-[10px] font-bold opacity-65">
-              <FileText className="h-3 w-3 text-amber-700" />
-              <span>Boleto</span>
-            </div>
-            <p className="mt-1 text-xs font-extrabold text-slate-900">{formatMoney(summary.boletoPaidCents)}</p>
-            <p className="text-[9.5px] opacity-55">Pend: {formatMoney(summary.boletoPendingCents)}</p>
-          </div>
-
-          <div className="rounded-2xl border bg-white p-2.5 text-center" style={{ borderColor: 'var(--border)' }}>
-            <div className="flex items-center justify-center gap-1 text-[10px] font-bold opacity-65">
-              <CreditCard className="h-3 w-3 text-indigo-600" />
-              <span>Cartão</span>
-            </div>
-            <p className="mt-1 text-xs font-extrabold text-slate-900">{formatMoney(summary.cardPaidCents)}</p>
-            <p className="text-[9.5px] opacity-55">Pend: {formatMoney(summary.cardPendingCents)}</p>
-          </div>
+        {/* Valores separados por PIX, Boleto e Cartão em cards horizontais */}
+        <div className="space-y-2">
+          {[
+            {
+              title: 'PIX',
+              subtitle: `Pendente: ${formatMoney(summary.pixPendingCents)}`,
+              value: formatMoney(summary.pixPaidCents),
+              icon: QrCode,
+              iconBg: 'bg-emerald-50 text-emerald-700',
+            },
+            {
+              title: 'Boleto Bancário',
+              subtitle: `Pendente: ${formatMoney(summary.boletoPendingCents)}`,
+              value: formatMoney(summary.boletoPaidCents),
+              icon: FileText,
+              iconBg: 'bg-amber-50 text-amber-700',
+            },
+            {
+              title: 'Cartão de Crédito',
+              subtitle: `Pendente: ${formatMoney(summary.cardPendingCents)}`,
+              value: formatMoney(summary.cardPaidCents),
+              icon: CreditCard,
+              iconBg: 'bg-indigo-50 text-indigo-700',
+            },
+          ].map((m) => {
+            const Icon = m.icon;
+            return (
+              <div
+                key={m.title}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[#EAE0D5] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${m.iconBg}`}>
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1E1712] truncate">{m.title}</p>
+                    <p className="text-[11px] text-[#7A6B5E] truncate">{m.subtitle}</p>
+                  </div>
+                </div>
+                <span className="text-sm font-extrabold text-[#1E1712] tabular-nums shrink-0">{m.value}</span>
+              </div>
+            );
+          })}
         </div>
 
         <div className="rounded-2xl bg-white/80 border p-3 space-y-2" style={{ borderColor: 'var(--border)' }}>

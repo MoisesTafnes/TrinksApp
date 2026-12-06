@@ -406,98 +406,109 @@ export function BookingHome({
               return (
                 <article
                   key={svc.id}
-                  className="rounded-[22px] border p-3.5 space-y-3 transition shadow-xs"
+                  className="rounded-[24px] border overflow-hidden transition shadow-[0_6px_20px_rgba(15,23,42,0.05)]"
                   style={{
                     backgroundColor: 'var(--surface)',
                     borderColor: 'var(--border)',
                   }}
                 >
-                  <div className="flex items-start gap-3.5">
-                    {/* Miniatura clean da foto (sem ocupar o card inteiro) */}
-                    <div
-                      className="relative h-24 w-24 shrink-0 rounded-2xl overflow-hidden border bg-slate-100 cursor-pointer"
-                      style={{ borderColor: 'var(--border)' }}
-                      onClick={() => mainPhoto && setLightboxUrl(mainPhoto)}
-                    >
-                      {mainPhoto ? (
-                        <img
-                          src={mainPhoto}
-                          alt={svc.name}
-                          draggable={false}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div
-                          className="h-full w-full flex items-center justify-center text-white text-xs font-extrabold"
-                          style={{ background: 'var(--header-grad)' }}
-                        >
-                          {svc.name.slice(0, 2).toUpperCase()}
-                        </div>
-                      )}
-                      {photos.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            changePhoto(svc.id, photos.length, 1, false);
-                          }}
-                          className="absolute bottom-1 right-1 rounded-full bg-black/65 px-1.5 py-0.5 text-[9.5px] font-bold text-white"
-                        >
-                          {photoIdx + 1}/{photos.length}
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className="rounded-full px-2.5 py-0.5 text-[10px] font-bold truncate"
-                          style={{
-                            backgroundColor: 'var(--brand-soft)',
-                            color: 'var(--brand-primary)',
-                          }}
-                        >
-                          {svc.category_name}
-                        </span>
-                        <span className="text-[10.5px] font-semibold opacity-55 shrink-0">
-                          {svc.duration_minutes} min
-                        </span>
+                  {/* Banner superior igual ao card de Eventos */}
+                  <div
+                    className="relative h-44 w-full bg-slate-100 cursor-pointer overflow-hidden"
+                    onClick={() => mainPhoto && setLightboxUrl(mainPhoto)}
+                  >
+                    {mainPhoto ? (
+                      <img
+                        src={mainPhoto}
+                        alt={svc.name}
+                        draggable={false}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div
+                        className="h-full w-full flex items-center justify-center text-white text-xl font-extrabold"
+                        style={{ background: 'var(--header-grad)' }}
+                      >
+                        {svc.name.slice(0, 2).toUpperCase()}
                       </div>
+                    )}
 
-                      <h3 className="text-[15px] font-extrabold leading-snug truncate">
+                    <span className="absolute top-3 left-3 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold text-[#1E1712] shadow-sm">
+                      {svc.category_name}
+                    </span>
+
+                    <span className="absolute top-3 right-3 rounded-full bg-[#1E1712]/90 px-3 py-1 text-[11px] font-bold text-white shadow-sm">
+                      {svc.is_evaluation ? 'Gratuito' : formatMoney(svc.price_cents)}
+                    </span>
+
+                    {photos.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          changePhoto(svc.id, photos.length, 1, false);
+                        }}
+                        className="absolute bottom-2.5 right-3 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-bold text-white"
+                      >
+                        {photoIdx + 1}/{photos.length}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Corpo centralizado com tabela limpa */}
+                  <div className="p-4 space-y-3.5 text-center">
+                    <div className="space-y-1">
+                      <h3 className="text-[17px] font-extrabold text-[#1E1712] leading-snug">
                         {svc.name}
                       </h3>
-
                       {svc.description && (
-                        <p className="text-[11.5px] opacity-65 line-clamp-2 leading-snug">
+                        <p className="text-xs text-[#6E5F52] line-clamp-2 leading-relaxed">
                           {svc.description}
                         </p>
                       )}
-
-                      <p className="text-[14px] font-extrabold pt-0.5" style={{ color: 'var(--brand-primary)' }}>
-                        {svc.is_evaluation ? 'Avaliação Gratuita' : formatMoney(svc.price_cents)}
-                      </p>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openBookingFor(svc)}
-                      className="brand-btn flex-1 rounded-xl py-2.5 px-4 text-xs font-extrabold"
+                    <div
+                      className="rounded-2xl border px-3.5 divide-y text-xs text-left"
+                      style={{ backgroundColor: '#FAF7F2', borderColor: 'var(--border)' }}
                     >
-                      Agendar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDetailsModalService(svc)}
-                      aria-label="Detalhes do serviço"
-                      title="Detalhes do serviço"
-                      className="h-9 w-9 shrink-0 rounded-xl border bg-white flex items-center justify-center hover:bg-slate-50"
-                      style={{ borderColor: 'var(--border)' }}
-                    >
-                      <Info className="h-4 w-4 opacity-75" />
-                    </button>
+                      <div className="flex items-center justify-between py-2.5" style={{ borderColor: 'var(--border)' }}>
+                        <span className="text-[#7A6B5E] inline-flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5" />
+                          Duração
+                        </span>
+                        <span className="font-bold text-[#1E1712]">{svc.duration_minutes} min</span>
+                      </div>
+                      <div className="flex items-center justify-between py-2.5" style={{ borderColor: 'var(--border)' }}>
+                        <span className="text-[#7A6B5E] inline-flex items-center gap-1.5">
+                          <UserCheck className="h-3.5 w-3.5" />
+                          Profissional
+                        </span>
+                        <span className="font-bold text-[#1E1712] truncate max-w-[160px]">
+                          {svc.staff?.[0]?.name || clinic.provider_name}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => openBookingFor(svc)}
+                        className="brand-btn flex-1 rounded-2xl py-2.5 px-4 text-xs font-extrabold"
+                      >
+                        Agendar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDetailsModalService(svc)}
+                        aria-label="Detalhes do serviço"
+                        title="Detalhes do serviço"
+                        className="h-10 w-10 shrink-0 rounded-2xl border bg-white flex items-center justify-center hover:bg-slate-50"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <Info className="h-4 w-4 opacity-75" />
+                      </button>
+                    </div>
                   </div>
                 </article>
               );

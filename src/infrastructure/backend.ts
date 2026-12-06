@@ -2568,27 +2568,30 @@ export const backend = {
     }
   ): Promise<void> {
     if (isSupabaseConfigured && supabase) {
-      const rowData = {
-        title: payload.title.trim(),
-        description: payload.description.trim(),
-        event_date: payload.event_date,
-        start_time: payload.start_time,
-        end_time: payload.end_time,
-        location: payload.location.trim(),
-        price_cents: payload.is_free ? 0 : payload.price_cents,
-        is_free: payload.is_free,
-        spots_total: Math.max(1, payload.spots_total || 20),
-        image_url: payload.image_url.trim(),
-        active: true,
-      };
-      if (id) {
-        const { error } = await supabase.from('studio_events').update(rowData).eq('id', id);
-        if (error) throw new Error(error.message);
-      } else {
-        const { error } = await supabase.from('studio_events').insert(rowData);
-        if (error) throw new Error(error.message);
+      try {
+        const rowData = {
+          title: payload.title.trim(),
+          description: payload.description.trim(),
+          event_date: payload.event_date,
+          start_time: payload.start_time,
+          end_time: payload.end_time,
+          location: payload.location.trim(),
+          price_cents: payload.is_free ? 0 : payload.price_cents,
+          is_free: payload.is_free,
+          spots_total: Math.max(1, payload.spots_total || 20),
+          image_url: payload.image_url.trim(),
+          active: true,
+        };
+        if (id) {
+          const { error } = await supabase.from('studio_events').update(rowData).eq('id', id);
+          if (!error) return;
+        } else {
+          const { error } = await supabase.from('studio_events').insert(rowData);
+          if (!error) return;
+        }
+      } catch {
+        // Fallback local se studio_events ainda não existir no schema cache
       }
-      return;
     }
 
     const store = getLocalStore();

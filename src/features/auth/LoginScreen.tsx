@@ -79,58 +79,64 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
   };
 
   return (
-    <div className="login-wrap !p-0 overflow-hidden flex flex-col bg-[#F5EFE6]">
-      {/* Topo escuro curvo com brilho quente */}
-      <div
-        className="relative w-full h-[185px] pt-5 pb-12 px-6 flex flex-col items-center justify-between overflow-hidden shrink-0"
-        style={{
-          background:
-            'radial-gradient(circle at 78% 12%, rgba(196, 138, 98, 0.36), transparent 55%), radial-gradient(circle at 12% 88%, rgba(184, 122, 86, 0.28), transparent 52%), linear-gradient(165deg, #33172C 0%, #241020 58%, #190B16 100%)',
-        }}
-      >
-        <div className="w-full flex items-center justify-end min-h-[28px] relative z-10">
-          {!isInstalled && (
-            <button
-              type="button"
-              onClick={handleInstallAction}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 px-3 py-1 text-[11px] font-semibold text-white hover:bg-white/25 transition"
-            >
-              <Download className="h-3 w-3" />
-              Instalar
-            </button>
-          )}
-        </div>
-
-        {/* Arco suave creme na base do cabeçalho */}
-        <svg
-          viewBox="0 0 440 52"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 left-0 w-full h-10"
-        >
-          <path d="M0,42 Q220,-12 440,42 L440,52 L0,52 Z" fill="#F5EFE6" />
-        </svg>
+    <div className="login-wrap !p-0 overflow-hidden flex flex-col relative bg-[#190B16]">
+      {/* Vídeo renderizado completo no fundo da tela de login */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <video
+          src="/gendlez-login-bg.mp4"
+          autoPlay
+          loop
+          muted
+          playsInline
+          className="absolute inset-0 h-full w-full object-cover opacity-55"
+        />
+        <iframe
+          src="https://www.youtube.com/embed/jtjVORGeGFg?autoplay=1&mute=1&controls=0&loop=1&playlist=jtjVORGeGFg&playsinline=1&modestbranding=1&rel=0&iv_load_policy=3&disablekb=1"
+          title="Gendlez Ambient Video"
+          allow="autoplay; encrypted-media"
+          className="absolute inset-0 h-full w-full scale-[1.45] object-cover opacity-75 pointer-events-none border-0"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(25,11,22,0.45) 0%, rgba(25,11,22,0.58) 42%, rgba(245,239,230,0.94) 68%, #F5EFE6 100%)',
+          }}
+        />
       </div>
 
-      {/* Área clara inferior com logo transparente grande (sem caixa branca) */}
-      <div className="relative z-10 flex-1 flex flex-col justify-between px-7 pb-7 -mt-3">
-        <div className="my-auto space-y-5">
-          {/* Logo Gendlez transparente em destaque */}
-          <div className="flex justify-center pb-1">
+      {/* Barra superior discreta */}
+      <div className="relative z-10 w-full pt-5 px-6 flex items-center justify-end min-h-[44px]">
+        {!isInstalled && (
+          <button
+            type="button"
+            onClick={handleInstallAction}
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-3 py-1 text-[11px] font-semibold text-white hover:bg-white/25 transition"
+          >
+            <Download className="h-3 w-3" />
+            Instalar
+          </button>
+        )}
+      </div>
+
+      {/* Área central + card inferior clean sobre o vídeo */}
+      <div className="relative z-10 flex-1 flex flex-col justify-end px-7 pb-7 pt-16">
+        <div className="space-y-5">
+          {/* Logo Gendlez transparente grande */}
+          <div className="flex justify-center">
             <img
               src="/logo-gendlez-login.png"
               alt="Gendlez"
-              className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_10px_24px_rgba(46,20,40,0.12)]"
+              className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_10px_24px_rgba(30,23,18,0.16)]"
             />
           </div>
 
           <div className="space-y-2 text-center">
-            <h1 className="font-editorial-serif text-[34px] leading-[1.08] font-bold tracking-tight text-[#1E1712]">
-              Bem-vinda ao seu
-              <br />
+            <h1 className="text-[30px] leading-[1.12] font-extrabold tracking-[-0.025em] text-[#1E1712]">
+              Bem-vinda ao seu{' '}
               <span style={{ color: '#A87651' }}>momento</span>
             </h1>
-            <p className="text-[13.5px] leading-relaxed text-[#6E5F52] max-w-[295px] mx-auto">
+            <p className="text-[13.5px] leading-relaxed text-[#5B4D40] max-w-[295px] mx-auto font-medium">
               Agende tratamentos, acompanhe suas sessões e receba lembretes no WhatsApp.
             </p>
           </div>
@@ -146,7 +152,7 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
               type="button"
               disabled={loadingProvider !== null}
               onClick={() => triggerOAuthLogin('google')}
-              className="w-full h-[54px] rounded-full bg-[#A87651] hover:bg-[#956643] text-white shadow-[0_12px_26px_rgba(168,118,81,0.32)] flex items-center justify-center gap-3 text-[14.5px] font-bold transition-all active:scale-[0.985] disabled:opacity-60"
+              className="w-full h-[54px] rounded-full bg-[#A87651] hover:bg-[#956643] text-white shadow-[0_12px_26px_rgba(168,118,81,0.34)] flex items-center justify-center gap-3 text-[14.5px] font-bold transition-all active:scale-[0.985] disabled:opacity-60"
             >
               <span className="h-7 w-7 rounded-full bg-white flex items-center justify-center shrink-0 shadow-xs">
                 <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
@@ -174,7 +180,7 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
         </div>
 
         {/* Termos de uso e Privacidade */}
-        <p className="pt-4 text-center text-[11px] leading-relaxed text-[#6E5C50]">
+        <p className="pt-6 text-center text-[11px] leading-relaxed text-[#6E5C50]">
           Ao continuar, você concorda com os{' '}
           <button
             type="button"
