@@ -3023,7 +3023,35 @@ export const backend = {
           if (!error) return;
         } else {
           const { error } = await supabase.from('studio_events').insert(rowData);
-          if (!error) return;
+          if (!error) {
+            // Enfileira aviso de novo evento via WhatsApp para os clientes com telefone cadastrado
+            try {
+              const { data: clients } = await supabase
+                .from('profiles')
+                .select('id, name, phone')
+                .eq('role', 'client')
+                .neq('phone', '');
+              const msgs = (clients || [])
+                .filter((c: any) => String(c.phone || '').replace(/\D/g, '').length >= 10)
+                .map((c: any) => ({
+                  recipient_role: 'client',
+                  recipient_phone: c.phone,
+                  recipient_name: c.name || 'Cliente',
+                  user_id: c.id,
+                  appointment_id: null,
+                  direction: 'outbound',
+                  kind: 'event_announcement',
+                  delivery_status: 'queued',
+                  body: `Olá ${c.name || 'Cliente'}! Temos um novo evento: *${rowData.title}* em ${rowData.event_date} às ${rowData.start_time}${rowData.location ? ` (${rowData.location})` : ''}. Garanta sua vaga no app!`,
+                }));
+              if (msgs.length > 0) {
+                await supabase.from('whatsapp_messages').insert(msgs);
+              }
+            } catch {
+              // não bloqueia criação do evento se fila WhatsApp falhar
+            }
+            return;
+          }
         }
       } catch {
         // Fallback local se studio_events ainda não existir no schema cache
