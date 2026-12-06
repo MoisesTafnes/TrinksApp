@@ -7,11 +7,12 @@ import { FULL_TERMS_SECTIONS, SHORT_TERMS_TEXT, TERMS_VERSION } from './legalTer
 
 interface LoginScreenProps {
   clinicName: string;
+  boundProviderName?: string | null;
   onAuthenticated: (user: User) => void;
   onOpenInstallModal: () => void;
 }
 
-export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthenticated, onOpenInstallModal }: LoginScreenProps) {
+export function LoginScreen({ clinicName: _clinicName, boundProviderName, onAuthenticated: _onAuthenticated, onOpenInstallModal }: LoginScreenProps) {
   const { isInstalled, canNativePrompt, promptNativeInstall } = usePwaInstall();
   const [loadingProvider, setLoadingProvider] = useState<'google' | null>(null);
   const [error, setError] = useState('');
@@ -79,25 +80,38 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
   };
 
   return (
-    <div className="login-wrap !p-0 overflow-hidden flex flex-col relative bg-[#190B16]">
-      {/* Vídeo renderizado em tela cheia no fundo (sem controles ou player do YouTube) */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden z-0">
-        <video
-          src="/gendlez-login-bg.mp4"
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="absolute inset-0 h-full w-full object-cover"
+    <div className="login-wrap !p-0 overflow-hidden flex flex-col relative">
+      {/* Fundo texturizado silk champagne com linhas orgânicas sutis */}
+      <svg
+        viewBox="0 0 440 220"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-0 w-full opacity-75"
+      >
+        <path
+          d="M-30 28 C 110 86, 290 66, 470 8"
+          stroke="rgba(255,255,255,0.55)"
+          strokeWidth="1.2"
         />
-        <div
-          className="absolute inset-0 backdrop-blur-[2px]"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 45%, rgba(250,244,236,0.72) 0%, rgba(245,239,230,0.84) 65%, rgba(245,239,230,0.92) 100%)',
-          }}
+        <path
+          d="M-20 112 C 130 165, 295 142, 465 76"
+          stroke="rgba(255,255,255,0.45)"
+          strokeWidth="1.2"
         />
-      </div>
+      </svg>
+
+      <svg
+        viewBox="0 0 440 160"
+        fill="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 left-0 w-full opacity-65"
+      >
+        <path
+          d="M-30 112 C 145 78, 305 94, 470 132"
+          stroke="rgba(255,255,255,0.55)"
+          strokeWidth="1.2"
+        />
+      </svg>
 
       {/* Barra superior discreta */}
       <div className="relative z-10 w-full pt-5 px-6 flex items-center justify-end min-h-[44px]">
@@ -105,7 +119,7 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
           <button
             type="button"
             onClick={handleInstallAction}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/75 backdrop-blur-md border border-[#E5D5C7] px-3 py-1 text-[11px] font-semibold text-[#1E1712] hover:bg-white transition shadow-2xs"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/65 backdrop-blur-md border border-white/80 px-3 py-1 text-[11px] font-semibold text-[#1E1712] hover:bg-white transition shadow-2xs"
           >
             <Download className="h-3 w-3" />
             Instalar
@@ -113,9 +127,16 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
         )}
       </div>
 
-      {/* Bloco centralizado vertical e horizontalmente sobre o vídeo esmaecido */}
+      {/* Bloco centralizado vertical e horizontalmente */}
       <div className="relative z-10 flex-1 flex flex-col justify-between px-7 pb-7">
         <div className="my-auto w-full space-y-5">
+          {boundProviderName && (
+            <div className="flex justify-center">
+              <span className="rounded-full bg-white/80 border border-[#E5D5C7] px-3.5 py-1 text-[11px] font-bold text-[#2E1428] shadow-2xs">
+                Acesso exclusivo · {boundProviderName}
+              </span>
+            </div>
+          )}
           {/* Logo Gendlez transparente grande */}
           <div className="flex justify-center">
             <img

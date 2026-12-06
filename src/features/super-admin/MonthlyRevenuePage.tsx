@@ -21,6 +21,8 @@ import { backend } from '../../infrastructure/backend';
 import {
   formatDateBR,
   formatMoney,
+  paidSoFarCents,
+  type Appointment,
   type AsaasInvoice,
   type AsaasInvoiceStatus,
   type User,
@@ -79,7 +81,11 @@ function methodLabel(m: AsaasBillingType): string {
   return 'Boleto';
 }
 
-export function MonthlyRevenuePage() {
+interface MonthlyRevenuePageProps {
+  appointments?: Appointment[];
+}
+
+export function MonthlyRevenuePage({ appointments = [] }: MonthlyRevenuePageProps) {
   const currentMonth = new Date().toISOString().slice(0, 7);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [invoiceTab, setInvoiceTab] = useState<'pending' | 'paid' | 'cancelled' | 'all'>('pending');
@@ -190,6 +196,29 @@ export function MonthlyRevenuePage() {
       }
     }
 
+    // Soma saldos pendentes de agendamentos (ex.: 70% restantes do sinal ou não pagos)
+    for (const appt of appointments) {
+      if (appt.status === 'cancelled' || appt.type !== 'paid') continue;
+      if (appt.date.slice(0, 7) !== selectedMonth) continue;
+      const paidPart = paidSoFarCents(appt);
+      const remaining = Math.max(0, (appt.amount_cents || 0) - paidPart);
+      if (remaining > 0) {
+        pendingCents += remaining;
+      }
+      // Se o sinal/pagamento prévio do agendamento não estiver na tabela de cobranças, soma no método correspondente
+      const alreadyInInvoices = monthInvoices.some(
+        (inv) =>
+          inv.status === 'paid' &&
+          inv.amount_cents === paidPart &&
+          inv.provider_name.toLowerCase().includes(appt.service_name.toLowerCase())
+      );
+      if (paidPart > 0 && !alreadyInInvoices) {
+        paidCents += paidPart;
+        if (appt.payment_method === 'card') cardPaidCents += paidPart;
+        else pixPaidCents += paidPart;
+      }
+    }
+
     const totalExpectedCents = paidCents + pendingCents + overdueCents;
     const adherencePct = totalExpectedCents > 0 ? Math.round((paidCents / totalExpectedCents) * 100) : 0;
 
@@ -207,7 +236,61 @@ export function MonthlyRevenuePage() {
       adherencePct,
       projections: Object.values(byDueDate).sort((a, b) => a.date.localeCompare(b.date)),
     };
-  }, [monthInvoices, chargeCache]);
+  }, [monthInvoices, appointments, selectedMonth, chargeCache]);
+
+  // Gráfico separado por prazo: 1 dia (Hoje), 7 dias e 1 mês (30 dias) para PIX, Boleto e Cartão
+  const horizonStats = useMemo(() => {
+    const now = Date.now();
+    const calcWindow = (days: number) => {
+      const cutoff = now - days * 86_400_000;
+      let pix = 0;
+      let boleto = 0;
+      let card = 0;
+
+      for (const inv of invoices) {
+        if (inv.status !== 'paid') continue;
+        const ts = new Date(inv.paid_at || inv.created_at).getTime();
+        if (ts < cutoff) continue;
+        const m = inferPaymentMethod(inv, chargeCache[inv.asaas_payment_id]);
+        if (m === 'PIX') pix += inv.amount_cents;
+        else if (m === 'CREDIT_CARD') card += inv.amount_cents;
+        else boleto += inv.amount_cents;
+      }
+
+      for (const appt of appointments) {
+        if (appt.status === 'cancelled' || appt.type !== 'paid') continue;
+        const paidPart = paidSoFarCents(appt);
+        if (paidPart <= 0) continue;
+        const ts = new Date(appt.created_at).getTime();
+        if (ts < cutoff) continue;
+        const alreadyInInvoices = invoices.some(
+          (inv) =>
+            inv.status === 'paid' &&
+            inv.amount_cents === paidPart &&
+            inv.provider_name.toLowerCase().includes(appt.service_name.toLowerCase())
+        );
+        if (alreadyInInvoices) continue;
+        if (appt.payment_method === 'card') card += paidPart;
+        else pix += paidPart;
+      }
+
+      return { pix, boleto, card, total: pix + boleto + card };
+    };
+
+    const d1 = calcWindow(1);
+    const d7 = calcWindow(7);
+    const d30 = calcWindow(30);
+    const maxTotal = Math.max(1, d1.total, d7.total, d30.total);
+
+    return {
+      windows: [
+        { label: '1 dia', desc: 'Últimas 24h', ...d1 },
+        { label: '7 dias', desc: 'Última semana', ...d7 },
+        { label: '1 mês', desc: 'Últimos 30 dias', ...d30 },
+      ],
+      maxTotal,
+    };
+  }, [invoices, appointments, chargeCache]);
 
   const verifyActiveCheckout = useCallback(
     async (manual = false) => {
@@ -566,6 +649,49 @@ export function MonthlyRevenuePage() {
               </div>
             </div>
           ))}
+        </div>
+        {/* Gráfico separado por prazo: 1 dia, 7 dias e 1 mês (PIX, Boleto e Cartão) */}
+        <div className="rounded-2xl bg-white border border-[#EAE0D5] p-3.5 space-y-3">
+          <div>
+            <p className="text-xs font-extrabold text-[#1E1712]">Faturamento por Prazo (1 dia · 7 dias · 1 mês)</p>
+            <p className="text-[10.5px] text-[#7A6B5E] mt-0.5">
+              Comparativo do total recebido via PIX, Boleto e Cartão incluindo sinais pagos de agendamentos.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            {horizonStats.windows.map((w) => {
+              const pixPct = Math.round((w.pix / horizonStats.maxTotal) * 100);
+              const boletoPct = Math.round((w.boleto / horizonStats.maxTotal) * 100);
+              const cardPct = Math.round((w.card / horizonStats.maxTotal) * 100);
+              return (
+                <div key={w.label} className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-[#1E1712]">
+                      {w.label} <span className="font-normal text-[#7A6B5E]">({w.desc})</span>
+                    </span>
+                    <span className="font-extrabold text-[#1E1712] tabular-nums">{formatMoney(w.total)}</span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                    {w.pix > 0 && (
+                      <div style={{ width: `${Math.max(4, pixPct)}%`, backgroundColor: '#059669' }} title={`PIX: ${formatMoney(w.pix)}`} />
+                    )}
+                    {w.boleto > 0 && (
+                      <div style={{ width: `${Math.max(4, boletoPct)}%`, backgroundColor: '#D97706' }} title={`Boleto: ${formatMoney(w.boleto)}`} />
+                    )}
+                    {w.card > 0 && (
+                      <div style={{ width: `${Math.max(4, cardPct)}%`, backgroundColor: '#6366F1' }} title={`Cartão: ${formatMoney(w.card)}`} />
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-3 text-[10px] text-[#6E5F52]">
+                    <span>PIX: <strong>{formatMoney(w.pix)}</strong></span>
+                    <span>Boleto: <strong>{formatMoney(w.boleto)}</strong></span>
+                    <span>Cartão: <strong>{formatMoney(w.card)}</strong></span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </section>
 

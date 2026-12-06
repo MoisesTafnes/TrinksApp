@@ -72,6 +72,20 @@ export default function App() {
   const [sandboxUser, setSandboxUser] = useState<User | null>(null);
   const [providers, setProviders] = useState<User[]>([]);
   const [selectedProviderId, setSelectedProviderId] = useState<string>('');
+  const [boundProviderSlug, setBoundProviderSlug] = useState<string>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = (params.get('fornecedor') || params.get('studio') || '').trim();
+      if (fromUrl) {
+        localStorage.setItem('gendlez_bound_provider_v1', fromUrl);
+        return fromUrl;
+      }
+      return localStorage.getItem('gendlez_bound_provider_v1') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [copiedProviderLink, setCopiedProviderLink] = useState(false);
 
   const enterSandbox = (role: 'admin' | 'client') => {
     const id = `sandbox-${role}`;
@@ -103,6 +117,14 @@ export default function App() {
 
   useEffect(() => {
     applyThemePalette(loadCachedTheme());
+    if (window.location.search.includes('fornecedor=') || window.location.search.includes('studio=')) {
+      const params = new URLSearchParams(window.location.search);
+      const slug = (params.get('fornecedor') || params.get('studio') || '').trim();
+      if (slug) {
+        localStorage.setItem('gendlez_bound_provider_v1', slug);
+        setBoundProviderSlug(slug);
+      }
+    }
   }, []);
 
   const loadCatalog = useCallback(async () => {
@@ -231,6 +253,7 @@ export default function App() {
       <>
         <LoginScreen
           clinicName={clinic.name}
+          boundProviderName={boundProviderSlug ? clinic.name : null}
           onAuthenticated={(loggedUser) => {
             setUser(loggedUser);
             setActiveTab('home');
@@ -414,7 +437,7 @@ export default function App() {
 
           {activeTab === 'appointments' &&
             (isSuperView ? (
-              <MonthlyRevenuePage />
+              <MonthlyRevenuePage appointments={appointments} />
             ) : (
               <AppointmentsList
                 user={effectiveUser}
@@ -602,6 +625,28 @@ export default function App() {
                           {providers.find((p) => p.id === selectedProviderId)?.name || clinic.name}
                         </strong>
                       </p>
+                      {(() => {
+                        const selProv = providers.find((p) => p.id === selectedProviderId);
+                        const slug = selProv?.space_slug || selProv?.id || 'matriz';
+                        const shareUrl = `${window.location.origin}/?fornecedor=${encodeURIComponent(slug)}`;
+                        return (
+                          <div className="rounded-xl border bg-white px-3 py-2 flex items-center justify-between gap-2 text-[11px]" style={{ borderColor: 'var(--border)' }}>
+                            <span className="truncate font-mono text-[10px] opacity-75">{shareUrl}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(shareUrl);
+                                setCopiedProviderLink(true);
+                                setTimeout(() => setCopiedProviderLink(false), 2500);
+                              }}
+                              className="shrink-0 rounded-lg px-2.5 py-1 text-[10.5px] font-bold text-white"
+                              style={{ backgroundColor: 'var(--brand-dark)' }}
+                            >
+                              {copiedProviderLink ? 'Copiado!' : 'Copiar link'}
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <AdminPanel

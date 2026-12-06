@@ -749,6 +749,33 @@ export function AdminPanel({
         <p className="text-xs opacity-65">Toque na foto para alterar • {user.name}</p>
       </header>
 
+      {/* Link exclusivo do fornecedor para clientes */}
+      <div
+        className="rounded-[20px] border p-3.5 space-y-2"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <p className="text-[10.5px] font-extrabold uppercase tracking-wider opacity-60">
+          Seu Link Exclusivo para Clientes
+        </p>
+        <div className="flex items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2" style={{ borderColor: 'var(--border)' }}>
+          <span className="truncate font-mono text-[10.5px] opacity-75">
+            {`${window.location.origin}/?fornecedor=${encodeURIComponent(user.space_slug || user.id)}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const url = `${window.location.origin}/?fornecedor=${encodeURIComponent(user.space_slug || user.id)}`;
+              navigator.clipboard?.writeText(url);
+              notify('Link exclusivo copiado!');
+            }}
+            className="shrink-0 rounded-lg px-2.5 py-1 text-[10.5px] font-bold text-white"
+            style={{ backgroundColor: 'var(--brand-dark)' }}
+          >
+            Copiar link
+          </button>
+        </div>
+      </div>
+
       {statusMsg && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800 text-center">
           {statusMsg}

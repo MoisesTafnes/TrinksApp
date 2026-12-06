@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Building2,
+  CalendarCheck,
+  CalendarClock,
+  Camera,
   ChevronLeft,
   ChevronRight,
+  CreditCard,
+  LogIn,
   RefreshCw,
   Search,
+  ShieldCheck,
 } from 'lucide-react';
 import { backend } from '../../infrastructure/backend';
 import {
@@ -328,45 +335,31 @@ export function SuperAdminDashboard({ appointments }: SuperAdminDashboardProps) 
           </div>
         </div>
 
-        <div className="relative">
-          <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#8B7D70]" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar cliente, fornecedor, procedimento, login, foto..."
-            className="w-full rounded-xl border border-[#EAE0D5] bg-[#FAF7F2] pl-8 pr-3 py-2 text-xs text-[#1E1712]"
-          />
-        </div>
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#8B7D70]" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar cliente, fornecedor, ação..."
+              className="w-full rounded-xl border border-[#EAE0D5] bg-[#FAF7F2] pl-8 pr-3 py-2 text-xs text-[#1E1712]"
+            />
+          </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {(
-            [
-              { id: 'all', label: 'Todos' },
-              { id: 'super_admin', label: 'Super Admin' },
-              { id: 'login', label: 'Logins' },
-              { id: 'appointment', label: 'Agendamentos' },
-              { id: 'reschedule', label: 'Remarcações' },
-              { id: 'profile', label: 'Fotos & Perfil' },
-            ] as Array<{ id: LogFilter; label: string }>
-          ).map((tab) => {
-            const active = filter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                className="rounded-full px-3 py-1 text-[10.5px] font-bold border transition"
-                style={
-                  active
-                    ? { backgroundColor: '#A87651', color: '#fff', borderColor: '#A87651' }
-                    : { backgroundColor: '#FAF7F2', color: '#5B4D40', borderColor: '#EAE0D5' }
-                }
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as LogFilter)}
+            aria-label="Filtrar eventos da linha do tempo"
+            className="rounded-xl border border-[#EAE0D5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold text-[#1E1712] shrink-0"
+          >
+            <option value="all">Todos</option>
+            <option value="super_admin">Super Admin</option>
+            <option value="login">Logins</option>
+            <option value="appointment">Agendamentos</option>
+            <option value="reschedule">Remarcações</option>
+            <option value="profile">Fotos & Perfil</option>
+          </select>
         </div>
 
         {filteredLogs.length === 0 ? (
@@ -378,44 +371,88 @@ export function SuperAdminDashboard({ appointments }: SuperAdminDashboardProps) 
             ref={timelineRef}
             className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pt-2 pb-1"
           >
-            {filteredLogs.map((log, idx) => (
-              <div key={log.id} className="relative shrink-0 w-[250px] snap-start pt-5">
-                <div
-                  className="absolute top-2 left-0 right-0 h-[2px] bg-[#EAE0D5]"
-                  style={{
-                    left: idx === 0 ? '14px' : '0',
-                    right: idx === filteredLogs.length - 1 ? 'auto' : '0',
-                    width: idx === filteredLogs.length - 1 ? '14px' : undefined,
-                  }}
-                />
-                <span className="absolute top-[3px] left-2 h-3 w-3 rounded-full border-2 border-white bg-[#A87651] shadow-xs" />
+            {filteredLogs.map((log, idx) => {
+              const actorProfile = profiles.find(
+                (p) =>
+                  (log.actor_id && p.id === log.actor_id) ||
+                  (log.actor_email && p.email.toLowerCase() === log.actor_email.toLowerCase())
+              );
+              const avatarUrl =
+                actorProfile?.avatar_url ||
+                `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(log.actor_name || 'S')}&backgroundColor=A87651`;
 
-                <div className="rounded-2xl border border-[#EAE0D5] bg-[#FAF7F2] p-3.5 space-y-2 h-full flex flex-col justify-between">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`rounded-full px-2 py-0.5 text-[9.5px] font-extrabold ${roleBadgeClass(log.actor_role)}`}>
-                        {getRoleDisplayLabel(log.actor_role)}
-                      </span>
-                      <span className="text-[10px] font-semibold text-[#8B7D70]">
-                        {formatDateTimeBR(log.created_at)}
-                      </span>
+              const action = log.action.toLowerCase();
+              const ChangeIcon = action.startsWith('auth.')
+                ? LogIn
+                : action.includes('rescheduled')
+                  ? CalendarClock
+                  : action.startsWith('appointment.')
+                    ? CalendarCheck
+                    : action.includes('avatar') || action.startsWith('profile.')
+                      ? Camera
+                      : action.startsWith('asaas.') || action.includes('payment')
+                        ? CreditCard
+                        : action.startsWith('clinic.')
+                          ? Building2
+                          : ShieldCheck;
+
+              return (
+                <div key={log.id} className="relative shrink-0 w-[260px] snap-start pt-5">
+                  <div
+                    className="absolute top-2 left-0 right-0 h-[2px] bg-[#EAE0D5]"
+                    style={{
+                      left: idx === 0 ? '14px' : '0',
+                      right: idx === filteredLogs.length - 1 ? 'auto' : '0',
+                      width: idx === filteredLogs.length - 1 ? '14px' : undefined,
+                    }}
+                  />
+                  <span className="absolute top-[3px] left-2 h-3 w-3 rounded-full border-2 border-white bg-[#A87651] shadow-xs" />
+
+                  <div className="rounded-2xl border border-[#EAE0D5] bg-[#FAF7F2] p-3.5 space-y-2.5 h-full flex flex-col justify-between">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`rounded-full px-2 py-0.5 text-[9.5px] font-extrabold ${roleBadgeClass(log.actor_role)}`}>
+                          {getRoleDisplayLabel(log.actor_role)}
+                        </span>
+                        <span className="text-[10px] font-semibold text-[#8B7D70]">
+                          {formatDateTimeBR(log.created_at)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={avatarUrl}
+                          alt={log.actor_name || 'Usuário'}
+                          className="h-8 w-8 rounded-full object-cover border border-[#E5D5C7] shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-extrabold text-[#1E1712] truncate">
+                            {log.actor_name || 'Sistema'}
+                          </p>
+                          <p className="text-[10px] text-[#7A6B5E] inline-flex items-center gap-1">
+                            <ChangeIcon className="h-3 w-3 text-[#A87651] shrink-0" />
+                            <span className="font-mono truncate">{log.action}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <p className="text-[11.5px] leading-snug text-[#4A3F35]">{log.summary}</p>
                     </div>
-                    <p className="text-xs font-extrabold text-[#1E1712] truncate">{log.actor_name || 'Sistema'}</p>
-                    <p className="text-[11.5px] leading-snug text-[#4A3F35]">{log.summary}</p>
-                  </div>
 
-                  <div className="pt-2 border-t border-[#EAE0D5] text-[10px] text-[#8B7D70] space-y-0.5">
-                    <p className="font-mono truncate">{log.action}</p>
-                    {log.metadata?.provider_name && (
-                      <p className="truncate">Fornecedor: {String(log.metadata.provider_name)}</p>
-                    )}
-                    {log.metadata?.service_name && (
-                      <p className="truncate">Serviço: {String(log.metadata.service_name)}</p>
+                    {(log.metadata?.provider_name || log.metadata?.service_name) && (
+                      <div className="pt-2 border-t border-[#EAE0D5] text-[10px] text-[#8B7D70] space-y-0.5">
+                        {log.metadata?.provider_name && (
+                          <p className="truncate">Fornecedor: {String(log.metadata.provider_name)}</p>
+                        )}
+                        {log.metadata?.service_name && (
+                          <p className="truncate">Serviço: {String(log.metadata.service_name)}</p>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

@@ -106,10 +106,15 @@ export function BookingHome({
   const [bookingPhone, setBookingPhone] = useState(user.phone || '');
   const [requireUpfront, setRequireUpfront] = useState<boolean>(() => readUpfrontPref());
 
-  // Índice da foto principal
+  // Índice da foto principal + contador visível por 1.5s ao rolar (apenas 1ª foto, 1x por carregamento) + popup 2s no i
   const [activePhotoByService, setActivePhotoByService] = useState<Record<number, number>>({});
+  const [counterVisibleByService, setCounterVisibleByService] = useState<Record<number, boolean>>({});
+  const [pricePopupByService, setPricePopupByService] = useState<Record<number, boolean>>({});
   const counterTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  const priceTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  const shownCounterOnceRef = useRef<Set<number>>(new Set());
   const swipeStartRef = useRef<{ serviceId: number; x: number; y: number } | null>(null);
+  const serviceCardsContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [detailsModalService, setDetailsModalService] = useState<Service | null>(null);
@@ -138,6 +143,49 @@ export function BookingHome({
       return modeMatch && catMatch;
     });
   }, [services, mode, selectedCategoryId]);
+
+  const flashCounterOnScroll = (serviceId: number) => {
+    if (shownCounterOnceRef.current.has(serviceId)) return;
+    shownCounterOnceRef.current.add(serviceId);
+    setCounterVisibleByService((prev) => ({ ...prev, [serviceId]: true }));
+    if (counterTimersRef.current[serviceId]) clearTimeout(counterTimersRef.current[serviceId]);
+    counterTimersRef.current[serviceId] = setTimeout(() => {
+      setCounterVisibleByService((prev) => ({ ...prev, [serviceId]: false }));
+    }, 1500);
+  };
+
+  const triggerPricePopup = (svc: Service) => {
+    if (pricePopupByService[svc.id]) {
+      setDetailsModalService(svc);
+      return;
+    }
+    setPricePopupByService((prev) => ({ ...prev, [svc.id]: true }));
+    if (priceTimersRef.current[svc.id]) clearTimeout(priceTimersRef.current[svc.id]);
+    priceTimersRef.current[svc.id] = setTimeout(() => {
+      setPricePopupByService((prev) => ({ ...prev, [svc.id]: false }));
+    }, 2000);
+  };
+
+  useEffect(() => {
+    const container = serviceCardsContainerRef.current;
+    if (!container) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const sid = Number((entry.target as HTMLElement).dataset.serviceId);
+            if (Number.isFinite(sid) && (activePhotoByService[sid] ?? 0) === 0) {
+              flashCounterOnScroll(sid);
+            }
+          }
+        }
+      },
+      { threshold: 0.35 }
+    );
+    const cards = container.querySelectorAll('[data-service-id]');
+    cards.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [visibleServices.map((s) => s.id).join(',')]);
 
   useEffect(() => {
     const multiServices = visibleServices.filter((s) => (s.photos?.length || 0) > 1);
@@ -397,22 +445,25 @@ export function BookingHome({
             <strong>Perfil → Serviços</strong>.
           </div>
         ) : (
-          <div className="space-y-3">
+          <div ref={serviceCardsContainerRef} className="space-y-3">
             {visibleServices.map((svc) => {
               const photos = svc.photos || [];
               const photoIdx = activePhotoByService[svc.id] ?? 0;
               const mainPhoto = photos[photoIdx] || photos[0];
+              const showCounter = Boolean(counterVisibleByService[svc.id] && photoIdx === 0 && photos.length > 0);
+              const showPricePopup = Boolean(pricePopupByService[svc.id]);
 
               return (
                 <article
                   key={svc.id}
+                  data-service-id={svc.id}
                   className="rounded-[24px] border overflow-hidden transition shadow-[0_6px_20px_rgba(15,23,42,0.05)]"
                   style={{
                     backgroundColor: 'var(--surface)',
                     borderColor: 'var(--border)',
                   }}
                 >
-                  {/* Banner superior igual ao card de Eventos */}
+                  {/* Banner superior igual ao card de Eventos (sem categoria/preço fixo sobre a foto) */}
                   <div
                     className="relative h-44 w-full bg-slate-100 cursor-pointer overflow-hidden"
                     onClick={() => mainPhoto && setLightboxUrl(mainPhoto)}
@@ -433,22 +484,16 @@ export function BookingHome({
                       </div>
                     )}
 
-                    <span className="absolute top-3 left-3 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold text-[#1E1712] shadow-sm">
-                      {svc.category_name}
-                    </span>
-
-                    <span className="absolute top-3 right-3 rounded-full bg-[#1E1712]/90 px-3 py-1 text-[11px] font-bold text-white shadow-sm">
-                      {svc.is_evaluation ? 'Gratuito' : formatMoney(svc.price_cents)}
-                    </span>
-
-                    {photos.length > 1 && (
+                    {photos.length > 0 && (
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           changePhoto(svc.id, photos.length, 1, false);
                         }}
-                        className="absolute bottom-2.5 right-3 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-bold text-white"
+                        className={`absolute bottom-2.5 right-3 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-bold text-white transition-opacity duration-300 ${
+                          showCounter ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                        }`}
                       >
                         {photoIdx + 1}/{photos.length}
                       </button>
@@ -490,7 +535,7 @@ export function BookingHome({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-0.5">
+                    <div className="relative flex items-center gap-2 pt-0.5">
                       <button
                         type="button"
                         onClick={() => openBookingFor(svc)}
@@ -498,16 +543,28 @@ export function BookingHome({
                       >
                         Agendar
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setDetailsModalService(svc)}
-                        aria-label="Detalhes do serviço"
-                        title="Detalhes do serviço"
-                        className="h-10 w-10 shrink-0 rounded-2xl border bg-white flex items-center justify-center hover:bg-slate-50"
-                        style={{ borderColor: 'var(--border)' }}
-                      >
-                        <Info className="h-4 w-4 opacity-75" />
-                      </button>
+
+                      <div className="relative">
+                        {showPricePopup && (
+                          <div
+                            onClick={() => setDetailsModalService(svc)}
+                            className="absolute bottom-12 right-0 z-20 whitespace-nowrap rounded-xl bg-[#1E1712] text-white px-3 py-1.5 text-[11px] font-extrabold shadow-lg cursor-pointer"
+                          >
+                            {svc.is_evaluation ? 'Gratuito' : formatMoney(svc.price_cents)}
+                            <span className="ml-1.5 text-[10px] font-normal opacity-75">· Ver mais</span>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => triggerPricePopup(svc)}
+                          aria-label="Preço e detalhes do serviço"
+                          title="Preço e detalhes do serviço"
+                          className="h-10 w-10 shrink-0 rounded-2xl border bg-white flex items-center justify-center hover:bg-slate-50"
+                          style={{ borderColor: 'var(--border)' }}
+                        >
+                          <Info className="h-4 w-4 opacity-75" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </article>

@@ -56,7 +56,13 @@ export function PaymentsPage({ user, clinicName, appointments, onRefresh }: Paym
     [payableAppointments]
   );
   const unpaidItems = useMemo(
-    () => payableAppointments.filter((a) => a.payment_status === 'unpaid' && a.status !== 'cancelled'),
+    () =>
+      payableAppointments.filter(
+        (a) =>
+          a.status !== 'cancelled' &&
+          (a.payment_status === 'unpaid' ||
+            (a.payment_status === 'deposit_paid' && Math.max(0, (a.amount_cents || 0) - paidSoFarCents(a)) > 0))
+      ),
     [payableAppointments]
   );
   const cancelledItems = useMemo(
