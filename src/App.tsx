@@ -769,6 +769,77 @@ export default function App() {
                       onUserUpdated={(updated) => setUser(updated)}
                       onLogout={handleLogout}
                     />
+
+                    {/* Serviços e Produtos realmente cadastrados pelo fornecedor selecionado */}
+                    <section
+                      className="rounded-[22px] border p-4 space-y-3"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                    >
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider opacity-70">
+                        Serviços do Fornecedor ({services.length})
+                      </h3>
+                      {services.length === 0 ? (
+                        <p className="text-xs opacity-60">Nenhum serviço cadastrado por este fornecedor.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {services.map((svc) => (
+                            <div
+                              key={svc.id}
+                              className="flex items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2 text-xs"
+                              style={{ borderColor: 'var(--border)' }}
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold truncate">
+                                  <span className="font-mono text-[10px] opacity-60 mr-1.5">#{svc.id}</span>
+                                  {svc.name}
+                                </p>
+                                <p className="text-[10.5px] opacity-60 truncate">
+                                  {svc.category_name} · {svc.duration_minutes} min
+                                </p>
+                              </div>
+                              <span className="font-extrabold shrink-0">
+                                {svc.is_evaluation ? 'Gratuito' : `R$ ${(svc.price_cents / 100).toFixed(2).replace('.', ',')}`}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+
+                    <section
+                      className="rounded-[22px] border p-4 space-y-3"
+                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                    >
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider opacity-70">
+                        Produtos do Fornecedor ({products.length})
+                      </h3>
+                      {products.length === 0 ? (
+                        <p className="text-xs opacity-60">Nenhum produto cadastrado por este fornecedor.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {products.map((prod) => (
+                            <div
+                              key={prod.id}
+                              className="flex items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2 text-xs"
+                              style={{ borderColor: 'var(--border)' }}
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold truncate">
+                                  <span className="font-mono text-[10px] opacity-60 mr-1.5">#{prod.id}</span>
+                                  {prod.name}
+                                </p>
+                                <p className="text-[10.5px] opacity-60 truncate">
+                                  {prod.category} · Estoque: {prod.stock_qty}
+                                </p>
+                              </div>
+                              <span className="font-extrabold shrink-0">
+                                R$ {(prod.price_cents / 100).toFixed(2).replace('.', ',')}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
                   </div>
                 )}
               </div>
