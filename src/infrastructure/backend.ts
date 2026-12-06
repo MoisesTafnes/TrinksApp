@@ -13,6 +13,7 @@ import {
   type AuditLog,
   type Category,
   type ClinicSettings,
+  type InventoryItem,
   type Product,
   type ProductOrder,
   type Service,
@@ -2575,6 +2576,10 @@ export const backend = {
     if (isSupabaseConfigured && supabase) {
       const { error } = await supabase.from('appointments').update({ status: 'completed' }).eq('id', appointmentId);
       if (error) throw new Error(error.message);
+      await this.consumeInventoryForService(
+        appt.service_id,
+        user.role === 'admin' ? user.id : user.provider_id || undefined
+      ).catch(() => undefined);
       const updatedList = await this.getAppointments(user);
       return updatedList.find((a) => a.id === appointmentId)!;
     }
@@ -2583,6 +2588,10 @@ export const backend = {
     const row = store.appointments.find((a) => a.id === appointmentId);
     if (row) row.status = 'completed';
     saveLocalStore(store);
+    await this.consumeInventoryForService(
+      appt.service_id,
+      user.role === 'admin' ? user.id : user.provider_id || undefined
+    ).catch(() => undefined);
     const updatedList = await this.getAppointments(user);
     return updatedList.find((a) => a.id === appointmentId)!;
   },
@@ -3425,6 +3434,162 @@ export const backend = {
       });
     }
     saveLocalStore(store);
+  },
+
+  // ---------------- ESTOQUE INTERNO DO ESTABELECIMENTO ----------------
+  async getInventory(providerId?: string): Promise<InventoryItem[]> {
+    const cacheKey = `gendlez_inventory_v1_${providerId || 'default'}`;
+    if (isSupabaseConfigured && supabase && providerId) {
+      try {
+        const { data, error } = await supabase
+          .from('provider_inventory')
+          .select('*')
+          .eq('provider_id', providerId)
+          .order('id', { ascending: false });
+        if (!error && data) {
+          return data.map((r: any) => ({
+            ...r,
+            linked_service_ids: Array.isArray(r.linked_service_ids) ? r.linked_service_ids.map(Number) : [],
+          })) as InventoryItem[];
+        }
+      } catch {
+        // fallback local
+      }
+    }
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      return raw ? (JSON.parse(raw) as InventoryItem[]) : [];
+    } catch {
+      return [];
+    }
+  },
+
+  async notifyLowInventoryWhatsApp(itemName: string, yieldRemaining: number, providerId?: string): Promise<void> {
+    if (yieldRemaining > 3) return;
+    try {
+      const clinic = await this.getClinic(providerId);
+      const phone = clinic.provider_whatsapp || '';
+      if (!phone.replace(/\D/g, '')) return;
+      const body = `⚠️ Alerta de Estoque (${clinic.name || 'Gendlez'}): o produto *${itemName}* está com rendimento baixo (${yieldRemaining} aplicação(ões) restante(s)). É necessário realizar uma nova compra!`;
+      if (isSupabaseConfigured && supabase) {
+        await supabase.from('whatsapp_messages').insert({
+          recipient_role: 'provider',
+          recipient_phone: phone,
+          recipient_name: clinic.provider_name || clinic.name || 'Fornecedor',
+          user_id: providerId || null,
+          appointment_id: null,
+          direction: 'outbound',
+          kind: 'low_stock_alert',
+          delivery_status: 'queued',
+          body,
+        });
+      }
+      await callLiveWppEndpoint('/send', 'POST', { phone, message: body }).catch(() => null);
+    } catch {
+      // nunca interrompe o fluxo principal
+    }
+  },
+
+  async saveInventoryItem(
+    id: number | null,
+    payload: {
+      name: string;
+      entry_date: string;
+      expiry_date: string;
+      yield_remaining: number;
+      linked_service_ids: number[];
+    },
+    providerId?: string
+  ): Promise<void> {
+    const cleanYield = Math.max(0, Math.floor(payload.yield_remaining || 0));
+    const cleanServices = Array.from(new Set((payload.linked_service_ids || []).map(Number).filter((n) => n > 0)));
+
+    if (isSupabaseConfigured && supabase && providerId) {
+      try {
+        const rowData = {
+          provider_id: providerId,
+          name: payload.name.trim(),
+          entry_date: payload.entry_date,
+          expiry_date: payload.expiry_date,
+          yield_remaining: cleanYield,
+          linked_service_ids: cleanServices,
+          ...(cleanYield <= 3 ? { low_stock_alert_sent_at: new Date().toISOString() } : {}),
+        };
+        if (id) {
+          const { error } = await supabase.from('provider_inventory').update(rowData).eq('id', id);
+          if (!error) {
+            await this.notifyLowInventoryWhatsApp(payload.name.trim(), cleanYield, providerId);
+            return;
+          }
+        } else {
+          const { error } = await supabase.from('provider_inventory').insert(rowData);
+          if (!error) {
+            await this.notifyLowInventoryWhatsApp(payload.name.trim(), cleanYield, providerId);
+            return;
+          }
+        }
+      } catch {
+        // fallback local
+      }
+    }
+
+    const cacheKey = `gendlez_inventory_v1_${providerId || 'default'}`;
+    const list = await this.getInventory(providerId);
+    if (id) {
+      const idx = list.findIndex((x) => x.id === id);
+      if (idx >= 0) {
+        list[idx] = {
+          ...list[idx],
+          name: payload.name.trim(),
+          entry_date: payload.entry_date,
+          expiry_date: payload.expiry_date,
+          yield_remaining: cleanYield,
+          linked_service_ids: cleanServices,
+        };
+      }
+    } else {
+      list.unshift({
+        id: Date.now(),
+        provider_id: providerId || null,
+        name: payload.name.trim(),
+        entry_date: payload.entry_date,
+        expiry_date: payload.expiry_date,
+        yield_remaining: cleanYield,
+        linked_service_ids: cleanServices,
+        created_at: new Date().toISOString(),
+      });
+    }
+    localStorage.setItem(cacheKey, JSON.stringify(list));
+    await this.notifyLowInventoryWhatsApp(payload.name.trim(), cleanYield, providerId);
+  },
+
+  async deleteInventoryItem(id: number, providerId?: string): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.from('provider_inventory').delete().eq('id', id);
+      if (!error) return;
+    }
+    const cacheKey = `gendlez_inventory_v1_${providerId || 'default'}`;
+    const list = (await this.getInventory(providerId)).filter((x) => x.id !== id);
+    localStorage.setItem(cacheKey, JSON.stringify(list));
+  },
+
+  async consumeInventoryForService(serviceId: number, providerId?: string): Promise<void> {
+    const items = await this.getInventory(providerId);
+    const linked = items.filter((item) => (item.linked_service_ids || []).includes(Number(serviceId)));
+    for (const item of linked) {
+      const nextYield = Math.max(0, (item.yield_remaining || 0) - 1);
+      await this.saveInventoryItem(
+        item.id,
+        {
+          name: item.name,
+          entry_date: item.entry_date,
+          expiry_date: item.expiry_date,
+          yield_remaining: nextYield,
+          linked_service_ids: item.linked_service_ids,
+        },
+        providerId
+      );
+    }
   },
 
   async deleteProduct(id: number): Promise<void> {

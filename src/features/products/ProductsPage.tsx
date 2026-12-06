@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Camera,
   Check,
   ExternalLink,
@@ -17,13 +18,16 @@ import {
 import { AsaasCheckoutBox } from '../../shared/components/AsaasCheckoutBox';
 import { backend } from '../../infrastructure/backend';
 import {
+  formatDateBR,
   formatMoney,
   isAdminRole,
   isStaffOrAdminRole,
   isSuperAdminRole,
   type ClinicSettings,
+  type InventoryItem,
   type Product,
   type ProductOrder,
+  type Service,
   type User,
 } from '../../domain/types';
 import { WhatsAppSymbolSvg } from '../admin/AdminPanel';
@@ -34,6 +38,7 @@ interface ProductsPageProps {
   clinic: ClinicSettings;
   products: Product[];
   orders: ProductOrder[];
+  services: Service[];
   onRefresh: () => Promise<void>;
   onUserUpdated: (user: User) => void;
 }
@@ -70,13 +75,33 @@ export function ProductsPage({
   clinic,
   products,
   orders,
+  services,
   onRefresh,
   onUserUpdated,
 }: ProductsPageProps) {
   const isAdmin = isAdminRole(user.role);
   const isStaffOrAdmin = isStaffOrAdminRole(user.role);
+  const ownerProviderId = user.role === 'admin' || user.role === 'super_admin' ? user.id : user.provider_id || undefined;
 
-  const [subTab, setSubTab] = useState<'catalog' | 'orders'>('catalog');
+  const [subTab, setSubTab] = useState<'catalog' | 'orders' | 'inventory'>('catalog');
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [invFormOpen, setInvFormOpen] = useState(false);
+  const [editingInvId, setEditingInvId] = useState<number | null>(null);
+  const [invName, setInvName] = useState('');
+  const [invEntryDate, setInvEntryDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [invExpiryDate, setInvExpiryDate] = useState('');
+  const [invYield, setInvYield] = useState('9');
+  const [invServiceIds, setInvServiceIds] = useState<number[]>([]);
+  const [savingInv, setSavingInv] = useState(false);
+
+  const loadInventory = () => {
+    if (!isAdmin) return;
+    backend.getInventory(ownerProviderId).then(setInventory).catch(() => undefined);
+  };
+
+  useEffect(() => {
+    loadInventory();
+  }, [isAdmin, ownerProviderId]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [orderFilter, setOrderFilter] = useState<'all' | 'paid' | 'pending' | 'cancelled'>('all');
 
@@ -336,9 +361,9 @@ export function ProductsPage({
 
   return (
     <div className="space-y-4">
-      {/* Sub-navegação Catálogo x Pedidos */}
+      {/* Sub-navegação Catálogo x Pedidos x Estoque */}
       <div
-        className="grid grid-cols-2 rounded-2xl border p-1 shadow-xs"
+        className={`grid ${isAdmin ? 'grid-cols-3' : 'grid-cols-2'} rounded-2xl border p-1 shadow-xs`}
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <button
@@ -365,11 +390,273 @@ export function ProductsPage({
         >
           {isStaffOrAdmin ? `Pedidos (${orders.length})` : `Meus pedidos (${orders.length})`}
         </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setSubTab('inventory')}
+            className="rounded-xl py-2.5 text-xs font-extrabold transition"
+            style={
+              subTab === 'inventory'
+                ? { backgroundColor: 'var(--brand-dark)', color: '#fff' }
+                : { color: 'var(--text)', opacity: 0.72 }
+            }
+          >
+            Estoque ({inventory.length})
+          </button>
+        )}
       </div>
 
       {errorMsg && (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700 text-center">
           {errorMsg}
+        </div>
+      )}
+
+      {subTab === 'inventory' && isAdmin && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between px-1">
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] opacity-55">
+              ESTOQUE INTERNO ({inventory.length})
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if (invFormOpen) {
+                  setInvFormOpen(false);
+                  setEditingInvId(null);
+                } else {
+                  setEditingInvId(null);
+                  setInvName('');
+                  setInvEntryDate(new Date().toISOString().slice(0, 10));
+                  setInvExpiryDate('');
+                  setInvYield('9');
+                  setInvServiceIds([]);
+                  setInvFormOpen(true);
+                }
+              }}
+              className="brand-btn inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[11px] font-extrabold shadow-sm"
+            >
+              {invFormOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              {invFormOpen ? 'Fechar' : 'Novo item de estoque'}
+            </button>
+          </div>
+
+          {invFormOpen && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSavingInv(true);
+                setErrorMsg('');
+                try {
+                  await backend.saveInventoryItem(
+                    editingInvId,
+                    {
+                      name: invName,
+                      entry_date: invEntryDate,
+                      expiry_date: invExpiryDate,
+                      yield_remaining: Number(invYield) || 0,
+                      linked_service_ids: invServiceIds,
+                    },
+                    ownerProviderId
+                  );
+                  setInvFormOpen(false);
+                  setEditingInvId(null);
+                  loadInventory();
+                } catch (err) {
+                  setErrorMsg(err instanceof Error ? err.message : 'Erro ao salvar item de estoque.');
+                } finally {
+                  setSavingInv(false);
+                }
+              }}
+              className="brand-card p-4 space-y-3"
+            >
+              <h3 className="text-xs font-extrabold uppercase tracking-wider">
+                {editingInvId ? 'Editar Produto de Uso Interno' : 'Cadastrar Produto de Uso no Estabelecimento'}
+              </h3>
+
+              <input
+                required
+                value={invName}
+                onChange={(e) => setInvName(e.target.value)}
+                placeholder="Nome do produto (Ex: Ácido Hialurônico, Henna...)"
+                className="w-full rounded-xl border bg-white px-3 py-2 text-xs"
+                style={{ borderColor: 'var(--border)' }}
+              />
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[10.5px] font-bold mb-1">Entrada do produto *</label>
+                  <input
+                    required
+                    type="date"
+                    value={invEntryDate}
+                    onChange={(e) => setInvEntryDate(e.target.value)}
+                    className="w-full rounded-xl border bg-white px-3 py-2 text-xs"
+                    style={{ borderColor: 'var(--border)' }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10.5px] font-bold mb-1">Data de validade *</label>
+                  <input
+                    required
+                    type="date"
+                    value={invExpiryDate}
+                    onChange={(e) => setInvExpiryDate(e.target.value)}
+                    className="w-full rounded-xl border bg-white px-3 py-2 text-xs"
+                    style={{ borderColor: 'var(--border)' }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10.5px] font-bold mb-1">
+                  Rendimento (aplicações/usos — alerta no WhatsApp quando chegar a 3 ou menos) *
+                </label>
+                <input
+                  required
+                  type="number"
+                  min={0}
+                  value={invYield}
+                  onChange={(e) => setInvYield(e.target.value)}
+                  className="w-full rounded-xl border bg-white px-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--border)' }}
+                />
+              </div>
+
+              {services.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="block text-[10.5px] font-bold">
+                    Vincular aos serviços realizados (baixa 1 rendimento ao finalizar o serviço):
+                  </label>
+                  <div
+                    className="grid grid-cols-1 gap-1.5 max-h-36 overflow-y-auto rounded-xl border bg-white p-2.5"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    {services.map((svc) => (
+                      <label key={svc.id} className="flex items-center gap-2 text-xs cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={invServiceIds.includes(svc.id)}
+                          onChange={(e) => {
+                            setInvServiceIds((prev) =>
+                              e.target.checked ? [...prev, svc.id] : prev.filter((id) => id !== svc.id)
+                            );
+                          }}
+                        />
+                        <span className="truncate">{svc.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={savingInv}
+                className="brand-btn w-full rounded-xl py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {savingInv ? 'Salvando...' : editingInvId ? 'Atualizar Estoque' : 'Salvar no Estoque'}
+              </button>
+            </form>
+          )}
+
+          {inventory.length === 0 ? (
+            <div className="brand-card p-6 text-center space-y-1.5">
+              <Package className="h-8 w-8 mx-auto opacity-30" />
+              <p className="text-xs font-bold">Nenhum produto de uso interno cadastrado.</p>
+              <p className="text-[11px] opacity-65">
+                Cadastre produtos com rendimento e vincule aos serviços para controle automático de estoque.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {inventory.map((item) => {
+                const isLow = item.yield_remaining <= 3;
+                const linkedNames = services
+                  .filter((s) => item.linked_service_ids.includes(s.id))
+                  .map((s) => s.name);
+                return (
+                  <article
+                    key={item.id}
+                    className="rounded-[22px] border p-4 space-y-2.5"
+                    style={{
+                      backgroundColor: 'var(--surface)',
+                      borderColor: isLow ? '#FCA5A5' : 'var(--border)',
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-extrabold truncate">{item.name}</p>
+                        <p className="text-[11px] opacity-70">
+                          Entrada: {formatDateBR(item.entry_date)} · Validade: {formatDateBR(item.expiry_date)}
+                        </p>
+                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold shrink-0 ${
+                          isLow ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-800'
+                        }`}
+                      >
+                        Rendimento: {item.yield_remaining}
+                      </span>
+                    </div>
+
+                    {isLow && (
+                      <div className="flex items-center gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-[11px] font-bold text-rose-700">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        <span>Rendimento baixo (≤ 3): necessário realizar nova compra!</span>
+                      </div>
+                    )}
+
+                    {linkedNames.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {linkedNames.map((n) => (
+                          <span
+                            key={n}
+                            className="rounded-full border px-2 py-0.5 text-[10px] font-semibold opacity-80"
+                            style={{ borderColor: 'var(--border)' }}
+                          >
+                            {n}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingInvId(item.id);
+                          setInvName(item.name);
+                          setInvEntryDate(item.entry_date);
+                          setInvExpiryDate(item.expiry_date);
+                          setInvYield(String(item.yield_remaining));
+                          setInvServiceIds(item.linked_service_ids || []);
+                          setInvFormOpen(true);
+                        }}
+                        className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border bg-white py-2 text-xs font-bold"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await backend.deleteInventoryItem(item.id, ownerProviderId);
+                          loadInventory();
+                        }}
+                        className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 py-2 text-xs font-bold text-rose-700"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Excluir
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

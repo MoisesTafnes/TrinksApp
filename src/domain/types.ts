@@ -252,6 +252,18 @@ export interface ProductOrder {
   created_at: string;
 }
 
+export interface InventoryItem {
+  id: number;
+  provider_id?: string | null;
+  name: string;
+  entry_date: string;
+  expiry_date: string;
+  yield_remaining: number;
+  linked_service_ids: number[];
+  low_stock_alert_sent_at?: string | null;
+  created_at: string;
+}
+
 export interface AuditLog {
   id: number;
   actor_id: string | null;

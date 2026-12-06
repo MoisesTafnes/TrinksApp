@@ -567,6 +567,7 @@ export default function App() {
               clinic={clinic}
               products={products}
               orders={productOrders}
+              services={services}
               onRefresh={async () => {
                 await Promise.all([loadCatalog(), loadAppointments(user)]);
               }}
