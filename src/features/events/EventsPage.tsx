@@ -96,6 +96,7 @@ export function EventsPage({ user, clinic, events, onRefresh }: EventsPageProps)
     setErrorMsg('');
     try {
       const priceCents = isFree ? 0 : Math.round((Number(priceReais.replace(',', '.')) || 0) * 100);
+      const ownerProviderId = user.role === 'admin' || user.role === 'super_admin' ? user.id : user.provider_id || undefined;
       await backend.saveEvent(editingId, {
         title,
         description,
@@ -107,7 +108,7 @@ export function EventsPage({ user, clinic, events, onRefresh }: EventsPageProps)
         is_free: isFree,
         spots_total: Number(spotsTotal) || 20,
         image_url: imageUrl,
-      });
+      }, ownerProviderId);
       resetForm();
       setFormOpen(false);
       await onRefresh();

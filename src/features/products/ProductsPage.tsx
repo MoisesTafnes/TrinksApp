@@ -238,6 +238,7 @@ export function ProductsPage({
     setErrorMsg('');
     try {
       const priceCents = Math.round((Number(priceReais.replace(',', '.')) || 0) * 100);
+      const ownerProviderId = user.role === 'admin' || user.role === 'super_admin' ? user.id : user.provider_id || undefined;
       await backend.saveProduct(editingId, {
         name,
         category,
@@ -245,7 +246,7 @@ export function ProductsPage({
         price_cents: priceCents,
         stock_qty: Number(stockQty) || 0,
         photos,
-      });
+      }, ownerProviderId);
       resetForm();
       setFormOpen(false);
       await onRefresh();

@@ -3173,11 +3173,12 @@ export const backend = {
       is_free: boolean;
       spots_total: number;
       image_url: string;
-    }
+    },
+    providerId?: string
   ): Promise<void> {
     if (isSupabaseConfigured && supabase) {
       try {
-        const rowData = {
+        const rowData: Record<string, any> = {
           title: payload.title.trim(),
           description: payload.description.trim(),
           event_date: payload.event_date,
@@ -3194,7 +3195,13 @@ export const backend = {
           const { error } = await supabase.from('studio_events').update(rowData).eq('id', id);
           if (!error) return;
         } else {
-          const { error } = await supabase.from('studio_events').insert(rowData);
+          if (providerId) rowData.provider_id = providerId;
+          let { error } = await supabase.from('studio_events').insert(rowData);
+          if (error && providerId && /provider_id/i.test(error.message)) {
+            delete rowData.provider_id;
+            const retry = await supabase.from('studio_events').insert(rowData);
+            error = retry.error;
+          }
           if (!error) {
             // Enfileira aviso de novo evento via WhatsApp para os clientes com telefone cadastrado
             try {
@@ -3315,7 +3322,16 @@ export const backend = {
           .eq('active', true)
           .order('id', { ascending: false });
         if (providerId) {
-          query = query.eq('provider_id', providerId);
+          const { data: defaultClinic } = await supabase
+            .from('clinic_settings')
+            .select('owner_id')
+            .eq('id', 1)
+            .maybeSingle();
+          if (defaultClinic?.owner_id === providerId) {
+            query = query.or(`provider_id.eq.${providerId},provider_id.is.null`);
+          } else {
+            query = query.eq('provider_id', providerId);
+          }
         }
         const { data, error } = await query;
         if (error && providerId && /provider_id/i.test(error.message)) {
@@ -3347,14 +3363,15 @@ export const backend = {
       price_cents: number;
       stock_qty: number;
       photos: string[];
-    }
+    },
+    providerId?: string
   ): Promise<void> {
     const cleanPhotos = payload.photos.map((u) => u.trim()).filter(Boolean);
     const cleanCategory = payload.category.trim() || 'Skincare';
     const stockQty = Math.max(0, Math.floor(payload.stock_qty || 0));
 
     if (isSupabaseConfigured && supabase) {
-      const rowData = {
+      const rowData: Record<string, any> = {
         name: payload.name.trim(),
         category: cleanCategory,
         description: payload.description.trim(),
@@ -3367,7 +3384,13 @@ export const backend = {
         const { error } = await supabase.from('products').update(rowData).eq('id', id);
         if (error) throw new Error(error.message);
       } else {
-        const { error } = await supabase.from('products').insert(rowData);
+        if (providerId) rowData.provider_id = providerId;
+        let { error } = await supabase.from('products').insert(rowData);
+        if (error && providerId && /provider_id/i.test(error.message)) {
+          delete rowData.provider_id;
+          const retry = await supabase.from('products').insert(rowData);
+          error = retry.error;
+        }
         if (error) throw new Error(error.message);
       }
       return;
