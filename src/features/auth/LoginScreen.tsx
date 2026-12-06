@@ -87,135 +87,122 @@ export function LoginScreen({ clinicName: _clinicName, onAuthenticated: _onAuthe
   };
 
   return (
-    <div className="login-wrap px-6 py-6">
-      {/* Linhas orgânicas curvas sutis no topo e base (como na referência) */}
-      <svg
-        viewBox="0 0 440 220"
-        fill="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute top-0 left-0 w-full opacity-75"
+    <div className="login-wrap !p-0 overflow-hidden flex flex-col bg-[#F5EFE6]">
+      {/* Topo escuro curvo com brilho quente e logo oficial Gendlez */}
+      <div
+        className="relative w-full min-h-[245px] pt-5 pb-14 px-6 flex flex-col items-center justify-between overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(circle at 78% 12%, rgba(196, 138, 98, 0.34), transparent 52%), radial-gradient(circle at 12% 88%, rgba(184, 122, 86, 0.28), transparent 50%), linear-gradient(165deg, #33172C 0%, #241020 55%, #190B16 100%)',
+        }}
       >
-        <path
-          d="M-30 28 C 110 86, 290 66, 470 8"
-          stroke="rgba(255,255,255,0.45)"
-          strokeWidth="1.2"
-        />
-        <path
-          d="M-20 112 C 130 165, 295 142, 465 76"
-          stroke="rgba(255,255,255,0.38)"
-          strokeWidth="1.2"
-        />
-      </svg>
-
-      <svg
-        viewBox="0 0 440 160"
-        fill="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-0 w-full opacity-65"
-      >
-        <path
-          d="M-30 112 C 145 78, 305 94, 470 132"
-          stroke="rgba(255,255,255,0.45)"
-          strokeWidth="1.2"
-        />
-      </svg>
-
-      {/* Barra superior discreta para Instalar App (mantendo simetria) */}
-      <div className="relative z-10 flex items-center justify-end min-h-[28px]">
-        {!isInstalled && (
-          <button
-            type="button"
-            onClick={handleInstallAction}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/45 backdrop-blur-sm border border-white/65 px-3 py-1 text-[11px] font-semibold text-[#3D2F23] shadow-sm hover:bg-white/65 transition"
-          >
-            <Download className="h-3 w-3" />
-            Instalar
-          </button>
-        )}
-      </div>
-
-      {/* Centro Editorial + Card Flutuante */}
-      <div className="relative z-10 flex flex-col items-center text-center my-auto py-4">
-        {/* Wordmark oficial da Gendlez em destaque (sem ícone quadrado acima e sem eyebrow de studio) */}
-        <div className="flex items-center justify-center mb-2">
-          <img
-            src="/wordmark-gendlez-v1.png"
-            alt="Gendlez"
-            className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_10px_24px_rgba(46,20,40,0.12)]"
-          />
+        <div className="w-full flex items-center justify-end min-h-[28px] relative z-10">
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={handleInstallAction}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 px-3 py-1 text-[11px] font-semibold text-white hover:bg-white/25 transition"
+            >
+              <Download className="h-3 w-3" />
+              Instalar
+            </button>
+          )}
         </div>
 
-        {/* Título editorial em serifa itálica */}
-        <h1 className="mt-2 font-editorial-serif italic text-[36px] leading-[1.12] font-medium text-center">
-          <span className="block text-[#1B1510]">Bem-vinda ao seu</span>
-          <span className="block" style={{ color: 'var(--brand-accent)' }}>
-            momento
-          </span>
-        </h1>
+        <div className="relative z-10 my-auto py-3">
+          <div className="rounded-[26px] bg-white/95 px-6 py-3 shadow-[0_16px_36px_rgba(0,0,0,0.32)] border border-white/60">
+            <img
+              src="/logo-gendlez-login.png"
+              alt="Gendlez"
+              className="h-14 sm:h-16 w-auto object-contain"
+            />
+          </div>
+        </div>
 
-        <p className="mt-3 text-[13.5px] leading-relaxed max-w-[275px] text-center text-[#5B4D40]">
-          Agende tratamentos, acompanhe suas sessões e receba lembretes direto no seu WhatsApp.
-        </p>
+        {/* Arco suave creme na base do cabeçalho */}
+        <svg
+          viewBox="0 0 440 48"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 left-0 w-full h-9"
+        >
+          <path d="M0,38 Q220,-10 440,38 L440,48 L0,48 Z" fill="#F5EFE6" />
+        </svg>
+      </div>
 
-        {/* Card flutuante refinado com botões Google e Apple */}
-        <div className="mt-7 w-full max-w-[360px] rounded-[30px] bg-white/90 backdrop-blur-md p-5 shadow-[0_20px_50px_rgba(46,20,40,0.12)] border border-[#E8D8CA]/90 space-y-3">
-          {error && (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2 text-center text-xs font-semibold text-rose-700">
-              {error}
-            </div>
-          )}
+      {/* Área clara inferior (Editorial + Botão Google + Termos) */}
+      <div className="relative z-10 flex-1 flex flex-col justify-between px-7 pt-2 pb-7">
+        <div className="my-auto space-y-6">
+          <div className="space-y-2.5 text-left">
+            <h1 className="font-editorial-serif text-[34px] leading-[1.08] font-bold tracking-tight text-[#1E1712]">
+              Bem-vinda ao seu
+              <br />
+              momento
+            </h1>
+            <p className="text-[13.5px] leading-relaxed text-[#6E5F52] max-w-[300px]">
+              Agende tratamentos, acompanhe suas sessões e receba lembretes no WhatsApp.
+            </p>
+          </div>
 
-          <button
-            type="button"
-            disabled={loadingProvider !== null}
-            onClick={() => triggerOAuthLogin('google')}
-            className="w-full h-[54px] rounded-2xl bg-white border border-[#E5D5C7] shadow-[0_4px_14px_rgba(46,20,40,0.06)] flex items-center justify-center gap-3 text-[14px] font-bold text-[#24141D] hover:bg-[#FAF4EC] hover:border-[#B87A56]/60 transition-all active:scale-[0.985] disabled:opacity-60"
-          >
-            <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="#4285F4"
-                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-              />
-            </svg>
-            <span>{loadingProvider === 'google' ? 'Conectando ao Google...' : 'Continuar com Google'}</span>
-          </button>
+          <div className="space-y-3">
+            {error && (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-center text-xs font-semibold text-rose-700">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={loadingProvider !== null}
+              onClick={() => triggerOAuthLogin('google')}
+              className="w-full h-[54px] rounded-full bg-[#A87651] hover:bg-[#956643] text-white shadow-[0_12px_26px_rgba(168,118,81,0.32)] flex items-center justify-center gap-3 text-[14.5px] font-bold transition-all active:scale-[0.985] disabled:opacity-60"
+            >
+              <span className="h-7 w-7 rounded-full bg-white flex items-center justify-center shrink-0 shadow-xs">
+                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                  />
+                </svg>
+              </span>
+              <span>{loadingProvider === 'google' ? 'Conectando ao Google...' : 'Continuar com Google'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Termos de uso e Privacidade */}
-        <p className="mt-4 max-w-[310px] text-center text-[11px] leading-relaxed text-[#6E5C50]">
-          Ao continuar, você declara ter lido e concordado com nossos{' '}
+        <p className="pt-4 text-center text-[11px] leading-relaxed text-[#6E5C50]">
+          Ao continuar, você concorda com os{' '}
           <button
             type="button"
             onClick={() => setLegalModal('short')}
-            className="underline font-bold text-[#2E1428] hover:opacity-80"
+            className="underline font-bold text-[#1E1712] hover:opacity-80"
           >
-            Termos de Uso
+            Termos
           </button>{' '}
-          e{' '}
+          e a{' '}
           <button
             type="button"
             onClick={() => setLegalModal('short')}
-            className="underline font-bold text-[#2E1428] hover:opacity-80"
+            className="underline font-bold text-[#1E1712] hover:opacity-80"
           >
-            Política de Privacidade
+            Privacidade
           </button>
           {consentSaved ? ' ✓' : '.'}
         </p>
       </div>
-
-      <div className="h-3" />
 
       {/* Modal de Termos / Privacidade Gendlez */}
       {legalModal && (
