@@ -8,13 +8,13 @@ import {
   CreditCard,
   ExternalLink,
   FileText,
-  FlaskConical,
   Loader2,
   Plus,
   QrCode,
   RefreshCw,
   ShieldCheck,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { asaasService, type AsaasBillingType, type AsaasChargeResponse } from '../../infrastructure/asaasService';
 import { backend } from '../../infrastructure/backend';
@@ -65,10 +65,24 @@ function writeActiveCheckout(charge: AsaasChargeResponse | null) {
   }
 }
 
+function inferPaymentMethod(inv: AsaasInvoice, cached?: Partial<AsaasChargeResponse>): AsaasBillingType {
+  if (cached?.billingType) return cached.billingType;
+  const hay = `${inv.provider_name} ${inv.digitable_line}`.toUpperCase();
+  if (hay.includes('PIX') || inv.digitable_line.startsWith('000201')) return 'PIX';
+  if (hay.includes('CARTÃO') || hay.includes('CARTAO') || hay.includes('CREDIT_CARD')) return 'CREDIT_CARD';
+  return 'BOLETO';
+}
+
+function methodLabel(m: AsaasBillingType): string {
+  if (m === 'PIX') return 'PIX';
+  if (m === 'CREDIT_CARD') return 'Cartão';
+  return 'Boleto';
+}
+
 export function MonthlyRevenuePage() {
   const currentMonth = new Date().toISOString().slice(0, 7);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
-  const [invoiceTab, setInvoiceTab] = useState<'pending' | 'paid' | 'all'>('pending');
+  const [invoiceTab, setInvoiceTab] = useState<'pending' | 'paid' | 'cancelled' | 'all'>('pending');
   const [invoices, setInvoices] = useState<AsaasInvoice[]>([]);
   const [providers, setProviders] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -82,11 +96,14 @@ export function MonthlyRevenuePage() {
     readChargeCache()
   );
 
-  // Cobrança ativa (fica aberta na tela até webhook/API do Asaas confirmar recebimento)
+  // Modal de PDF do Boleto dentro do próprio Gendlez
+  const [pdfViewer, setPdfViewer] = useState<{ title: string; url: string; line?: string } | null>(null);
+
+  // Cobrança ativa (fica aberta até confirmação do pagamento)
   const [activeCheckout, setActiveCheckout] = useState<AsaasChargeResponse | null>(() => readActiveCheckout());
   const [checkingActive, setCheckingActive] = useState(false);
 
-  // Gerador Asaas Sandbox (PIX R$ 0,01 / Boleto R$ 3,00 / Cartão)
+  // Gerador de Cobranças (PIX / Boleto / Cartão)
   const [testType, setTestType] = useState<AsaasBillingType>('PIX');
   const [testValue, setTestValue] = useState('0.01');
   const [testLoading, setTestLoading] = useState(false);
@@ -121,30 +138,56 @@ export function MonthlyRevenuePage() {
   );
 
   const paidInvoices = useMemo(() => monthInvoices.filter((i) => i.status === 'paid'), [monthInvoices]);
+  const cancelledInvoices = useMemo(() => monthInvoices.filter((i) => i.status === 'cancelled'), [monthInvoices]);
 
   const displayedInvoices = useMemo(() => {
     if (invoiceTab === 'pending') return pendingInvoices;
     if (invoiceTab === 'paid') return paidInvoices;
+    if (invoiceTab === 'cancelled') return cancelledInvoices;
     return monthInvoices;
-  }, [invoiceTab, pendingInvoices, paidInvoices, monthInvoices]);
+  }, [invoiceTab, pendingInvoices, paidInvoices, cancelledInvoices, monthInvoices]);
 
   const summary = useMemo(() => {
     let paidCents = 0;
     let pendingCents = 0;
     let overdueCents = 0;
+    let pixPaidCents = 0;
+    let boletoPaidCents = 0;
+    let cardPaidCents = 0;
+    let pixPendingCents = 0;
+    let boletoPendingCents = 0;
+    let cardPendingCents = 0;
+
     const byDueDate: Record<string, { date: string; totalCents: number; paidCents: number; count: number }> = {};
 
     for (const inv of monthInvoices) {
-      if (inv.status === 'paid') paidCents += inv.amount_cents;
-      else if (inv.status === 'overdue') overdueCents += inv.amount_cents;
-      else if (inv.status === 'pending') pendingCents += inv.amount_cents;
+      const m = inferPaymentMethod(inv, chargeCache[inv.asaas_payment_id]);
 
-      if (!byDueDate[inv.due_date]) {
-        byDueDate[inv.due_date] = { date: inv.due_date, totalCents: 0, paidCents: 0, count: 0 };
+      if (inv.status === 'paid') {
+        paidCents += inv.amount_cents;
+        if (m === 'PIX') pixPaidCents += inv.amount_cents;
+        else if (m === 'CREDIT_CARD') cardPaidCents += inv.amount_cents;
+        else boletoPaidCents += inv.amount_cents;
+      } else if (inv.status === 'overdue') {
+        overdueCents += inv.amount_cents;
+        if (m === 'PIX') pixPendingCents += inv.amount_cents;
+        else if (m === 'CREDIT_CARD') cardPendingCents += inv.amount_cents;
+        else boletoPendingCents += inv.amount_cents;
+      } else if (inv.status === 'pending') {
+        pendingCents += inv.amount_cents;
+        if (m === 'PIX') pixPendingCents += inv.amount_cents;
+        else if (m === 'CREDIT_CARD') cardPendingCents += inv.amount_cents;
+        else boletoPendingCents += inv.amount_cents;
       }
-      byDueDate[inv.due_date].totalCents += inv.amount_cents;
-      if (inv.status === 'paid') byDueDate[inv.due_date].paidCents += inv.amount_cents;
-      byDueDate[inv.due_date].count += 1;
+
+      if (inv.status !== 'cancelled') {
+        if (!byDueDate[inv.due_date]) {
+          byDueDate[inv.due_date] = { date: inv.due_date, totalCents: 0, paidCents: 0, count: 0 };
+        }
+        byDueDate[inv.due_date].totalCents += inv.amount_cents;
+        if (inv.status === 'paid') byDueDate[inv.due_date].paidCents += inv.amount_cents;
+        byDueDate[inv.due_date].count += 1;
+      }
     }
 
     const totalExpectedCents = paidCents + pendingCents + overdueCents;
@@ -154,13 +197,18 @@ export function MonthlyRevenuePage() {
       paidCents,
       pendingCents,
       overdueCents,
+      pixPaidCents,
+      boletoPaidCents,
+      cardPaidCents,
+      pixPendingCents,
+      boletoPendingCents,
+      cardPendingCents,
       totalExpectedCents,
       adherencePct,
       projections: Object.values(byDueDate).sort((a, b) => a.date.localeCompare(b.date)),
     };
-  }, [monthInvoices]);
+  }, [monthInvoices, chargeCache]);
 
-  // Verifica o pagamento ativo tanto via banco (webhook) quanto via API Asaas a cada 5s
   const verifyActiveCheckout = useCallback(
     async (manual = false) => {
       if (!activeCheckout || activeCheckout.localStatus === 'paid' || activeCheckout.localStatus === 'cancelled') {
@@ -168,7 +216,6 @@ export function MonthlyRevenuePage() {
       }
       if (manual) setCheckingActive(true);
       try {
-        // 1. Verifica se o webhook já atualizou no banco
         const freshList = await backend.getAsaasInvoices().catch(() => [] as AsaasInvoice[]);
         const dbMatch = freshList.find((i) => i.asaas_payment_id === activeCheckout.id);
         if (dbMatch && (dbMatch.status === 'paid' || dbMatch.status === 'cancelled')) {
@@ -180,10 +227,11 @@ export function MonthlyRevenuePage() {
           setActiveCheckout(updated);
           writeActiveCheckout(updated);
           setInvoices(freshList);
+          if (dbMatch.status === 'paid') setInvoiceTab('paid');
+          else setInvoiceTab('cancelled');
           return;
         }
 
-        // 2. Consulta direta na API Asaas (/api/asaas/payments?id=...)
         const synced = await asaasService.syncChargeStatus(activeCheckout.id);
         if (synced.localStatus !== activeCheckout.localStatus) {
           if (dbMatch) {
@@ -197,12 +245,11 @@ export function MonthlyRevenuePage() {
           setActiveCheckout(updated);
           writeActiveCheckout(updated);
           await loadData();
-          if (synced.localStatus === 'paid') {
-            setInvoiceTab('paid');
-          }
+          if (synced.localStatus === 'paid') setInvoiceTab('paid');
+          else if (synced.localStatus === 'cancelled') setInvoiceTab('cancelled');
         }
       } catch {
-        // mantém aguardando confirmação do Asaas
+        // segue aguardando pagamento
       } finally {
         if (manual) setCheckingActive(false);
       }
@@ -220,13 +267,13 @@ export function MonthlyRevenuePage() {
     return () => clearInterval(timer);
   }, [activeCheckout, verifyActiveCheckout]);
 
-  const syncPendingWithAsaas = useCallback(
+  const syncPendingWithGateway = useCallback(
     async (silent = false) => {
       const realPending = pendingInvoices.filter(
         (i) => i.asaas_payment_id.startsWith('pay_') && !i.asaas_payment_id.startsWith('pay_gendlez_')
       );
       if (realPending.length === 0) {
-        if (!silent) setFeedback('Nenhuma cobrança real do Asaas pendente para validar.');
+        if (!silent) setFeedback('Nenhuma cobrança pendente para validar no momento.');
         return;
       }
       if (!silent) setSyncingAll(true);
@@ -240,15 +287,15 @@ export function MonthlyRevenuePage() {
               if (synced.localStatus === 'paid') confirmedCount += 1;
             }
           } catch {
-            // continua validando
+            // continua
           }
         }
         await loadData();
         if (!silent) {
           setFeedback(
             confirmedCount > 0
-              ? `${confirmedCount} cobrança(s) confirmada(s) como PAGA(S) pelo Asaas!`
-              : 'Validação concluída: pagamentos ainda aguardando confirmação no Asaas.'
+              ? `${confirmedCount} pagamento(s) confirmado(s)! O estabelecimento agradece a preferência.`
+              : 'Aguardando pagamento...'
           );
         }
       } finally {
@@ -264,10 +311,10 @@ export function MonthlyRevenuePage() {
     );
     if (!hasRealPending) return;
     const timer = setInterval(() => {
-      syncPendingWithAsaas(true);
+      syncPendingWithGateway(true);
     }, 15000);
     return () => clearInterval(timer);
-  }, [pendingInvoices, syncPendingWithAsaas]);
+  }, [pendingInvoices, syncPendingWithGateway]);
 
   const handleGenerateInvoices = async () => {
     setGenerating(true);
@@ -285,7 +332,7 @@ export function MonthlyRevenuePage() {
       if (created.length === 0) {
         setFeedback('Todos os fornecedores já possuem cobrança gerada para este mês.');
       } else {
-        setFeedback(`${created.length} cobrança(s) enviada(s) para a aba Pendentes.`);
+        setFeedback(`${created.length} cobrança(s) enviada(s) para Pendentes.`);
         setInvoiceTab('pending');
       }
       await loadData();
@@ -294,7 +341,7 @@ export function MonthlyRevenuePage() {
     }
   };
 
-  const handleSyncInvoiceWithAsaas = async (inv: AsaasInvoice) => {
+  const handleSyncInvoice = async (inv: AsaasInvoice) => {
     setBusyId(inv.id);
     setFeedback('');
     try {
@@ -304,20 +351,20 @@ export function MonthlyRevenuePage() {
       }
       setFeedback(
         synced.localStatus === 'paid'
-          ? `Validado pelo Asaas: ${inv.provider_name} confirmado como PAGO!`
+          ? `Pagamento confirmado! O estabelecimento agradece a preferência.`
           : synced.localStatus === 'cancelled'
-            ? `Cobrança ${inv.asaas_payment_id} foi estornada/cancelada no Asaas.`
-            : `Validado no Asaas (${inv.asaas_payment_id}): status atual é ${synced.status}.`
+            ? `Cobrança estornada/cancelada e movida para Canceladas.`
+            : 'Aguardando pagamento...'
       );
       await loadData();
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Erro ao validar cobrança no Asaas.');
+      setFeedback(err instanceof Error ? err.message : 'Não foi possível validar o pagamento.');
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleCreateSandboxTest = async () => {
+  const handleCreateCharge = async () => {
     setTestLoading(true);
     setTestError('');
     setFeedback('');
@@ -326,9 +373,9 @@ export function MonthlyRevenuePage() {
       const res = await asaasService.createCharge({
         billingType: testType,
         valueReais: val,
-        description: `Cobrança Gendlez (${testType})`,
+        description: `Cobrança Gendlez (${methodLabel(testType)})`,
         customer: {
-          name: 'Teste Sandbox Gendlez',
+          name: 'Cliente Gendlez',
           email: 'moises.tafnes@gmail.com',
         },
       });
@@ -337,7 +384,7 @@ export function MonthlyRevenuePage() {
       setChargeCache(readChargeCache());
       await backend.saveAsaasInvoice({
         provider_id: null,
-        provider_name: `Cobrança ${testType} (Asaas)`,
+        provider_name: `Cobrança ${methodLabel(testType)}`,
         provider_email: 'moises.tafnes@gmail.com',
         asaas_payment_id: res.id,
         reference_month: selectedMonth,
@@ -354,7 +401,7 @@ export function MonthlyRevenuePage() {
       setInvoiceTab('pending');
       await loadData();
     } catch (err) {
-      setTestError(err instanceof Error ? err.message : 'Erro ao gerar cobrança no Asaas.');
+      setTestError(err instanceof Error ? err.message : 'Erro ao gerar cobrança.');
     } finally {
       setTestLoading(false);
     }
@@ -363,13 +410,13 @@ export function MonthlyRevenuePage() {
   const statusBadge = (status: AsaasInvoiceStatus) => {
     switch (status) {
       case 'paid':
-        return { label: 'Pago (Asaas)', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+        return { label: 'Pago', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
       case 'overdue':
         return { label: 'Vencido', cls: 'bg-rose-100 text-rose-800 border-rose-200' };
       case 'cancelled':
-        return { label: 'Estornado / Cancelado', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+        return { label: 'Cancelado', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
       default:
-        return { label: 'Pendente Asaas', cls: 'bg-amber-100 text-amber-800 border-amber-200' };
+        return { label: 'Aguardando pagamento', cls: 'bg-amber-100 text-amber-800 border-amber-200' };
     }
   };
 
@@ -377,7 +424,7 @@ export function MonthlyRevenuePage() {
 
   return (
     <div className="space-y-4">
-      {/* Resumo Mensal Clean */}
+      {/* Resumo Mensal */}
       <section
         className="rounded-[24px] border p-4 space-y-3.5 shadow-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -411,6 +458,36 @@ export function MonthlyRevenuePage() {
           </div>
         </div>
 
+        {/* Valores separados por PIX, Boleto e Cartão */}
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-2xl border bg-white p-2.5 text-center" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex items-center justify-center gap-1 text-[10px] font-bold opacity-65">
+              <QrCode className="h-3 w-3 text-emerald-600" />
+              <span>PIX</span>
+            </div>
+            <p className="mt-1 text-xs font-extrabold text-emerald-800">{formatMoney(summary.pixPaidCents)}</p>
+            <p className="text-[9.5px] opacity-55">Pend: {formatMoney(summary.pixPendingCents)}</p>
+          </div>
+
+          <div className="rounded-2xl border bg-white p-2.5 text-center" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex items-center justify-center gap-1 text-[10px] font-bold opacity-65">
+              <FileText className="h-3 w-3 text-amber-700" />
+              <span>Boleto</span>
+            </div>
+            <p className="mt-1 text-xs font-extrabold text-slate-900">{formatMoney(summary.boletoPaidCents)}</p>
+            <p className="text-[9.5px] opacity-55">Pend: {formatMoney(summary.boletoPendingCents)}</p>
+          </div>
+
+          <div className="rounded-2xl border bg-white p-2.5 text-center" style={{ borderColor: 'var(--border)' }}>
+            <div className="flex items-center justify-center gap-1 text-[10px] font-bold opacity-65">
+              <CreditCard className="h-3 w-3 text-indigo-600" />
+              <span>Cartão</span>
+            </div>
+            <p className="mt-1 text-xs font-extrabold text-slate-900">{formatMoney(summary.cardPaidCents)}</p>
+            <p className="text-[9.5px] opacity-55">Pend: {formatMoney(summary.cardPendingCents)}</p>
+          </div>
+        </div>
+
         <div className="rounded-2xl bg-white/80 border p-3 space-y-2" style={{ borderColor: 'var(--border)' }}>
           <div className="flex justify-between text-[11px] font-bold opacity-75">
             <span>Progresso de Recebimento</span>
@@ -440,7 +517,7 @@ export function MonthlyRevenuePage() {
         </div>
       </section>
 
-      {/* Prospecção de datas de pagamento */}
+      {/* Prospecção de datas */}
       <section
         className="rounded-[24px] border p-4 space-y-2.5 shadow-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -475,21 +552,21 @@ export function MonthlyRevenuePage() {
         )}
       </section>
 
-      {/* Gerador de Cobranças Asaas (PIX / Boleto / Cartão) */}
+      {/* Gerar Cobrança (PIX / Boleto / Cartão) */}
       <section
         className="rounded-[24px] border p-4 space-y-3 shadow-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="flex items-center gap-2">
-          <FlaskConical className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
-          <h3 className="text-xs font-extrabold uppercase tracking-wider">Gerar Cobrança Asaas (PIX / Boleto / Cartão)</h3>
+          <QrCode className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
+          <h3 className="text-xs font-extrabold uppercase tracking-wider">Nova Cobrança (PIX / Boleto / Cartão)</h3>
         </div>
 
         <div className="grid grid-cols-3 gap-1.5">
           {(
             [
-              { id: 'PIX', label: 'PIX (R$ 0,01)', defaultVal: '0.01', icon: QrCode },
-              { id: 'BOLETO', label: 'Boleto (R$ 3)', defaultVal: '3.00', icon: FileText },
+              { id: 'PIX', label: 'PIX', defaultVal: '0.01', icon: QrCode },
+              { id: 'BOLETO', label: 'Boleto', defaultVal: '3.00', icon: FileText },
               { id: 'CREDIT_CARD', label: 'Cartão', defaultVal: '5.00', icon: CreditCard },
             ] as const
           ).map((opt) => {
@@ -503,7 +580,7 @@ export function MonthlyRevenuePage() {
                   setTestType(opt.id);
                   setTestValue(opt.defaultVal);
                 }}
-                className="rounded-xl border py-2.5 px-2 text-[10.5px] font-bold flex items-center justify-center gap-1 transition"
+                className="rounded-xl border py-2.5 px-2 text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
                 style={
                   active
                     ? { backgroundColor: 'var(--brand-dark)', color: '#fff', borderColor: 'var(--brand-dark)' }
@@ -529,7 +606,7 @@ export function MonthlyRevenuePage() {
           <button
             type="button"
             disabled={testLoading}
-            onClick={handleCreateSandboxTest}
+            onClick={handleCreateCharge}
             className="brand-btn rounded-xl px-4 py-2 text-xs font-extrabold"
           >
             {testLoading ? 'Gerando...' : 'Gerar Cobrança'}
@@ -543,7 +620,7 @@ export function MonthlyRevenuePage() {
         )}
       </section>
 
-      {/* Cobranças com Aba Pendentes / Pagas / Todas */}
+      {/* Cobranças com Aba Pendentes / Pagas / Canceladas / Todas */}
       <section
         className="rounded-[24px] border p-4 space-y-3 shadow-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -551,28 +628,29 @@ export function MonthlyRevenuePage() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4" style={{ color: 'var(--brand-primary)' }} />
-            <h3 className="text-xs font-extrabold uppercase tracking-wider">Cobranças Asaas</h3>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider">Histórico de Cobranças</h3>
           </div>
           <button
             type="button"
             disabled={syncingAll}
-            onClick={() => syncPendingWithAsaas(false)}
+            onClick={() => syncPendingWithGateway(false)}
             className="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold bg-white hover:bg-slate-50"
             style={{ borderColor: 'var(--border)' }}
           >
             <RefreshCw className={`h-3 w-3 ${syncingAll || loading ? 'animate-spin' : ''}`} />
-            Validar Pendentes
+            Atualizar Status
           </button>
         </div>
 
         <div
-          className="grid grid-cols-3 rounded-2xl border p-1 gap-1 bg-white"
+          className="grid grid-cols-4 rounded-2xl border p-1 gap-1 bg-white"
           style={{ borderColor: 'var(--border)' }}
         >
           {(
             [
               { id: 'pending', label: `Pendentes (${pendingInvoices.length})` },
               { id: 'paid', label: `Pagas (${paidInvoices.length})` },
+              { id: 'cancelled', label: `Canceladas (${cancelledInvoices.length})` },
               { id: 'all', label: `Todas (${monthInvoices.length})` },
             ] as const
           ).map((t) => {
@@ -582,7 +660,7 @@ export function MonthlyRevenuePage() {
                 key={t.id}
                 type="button"
                 onClick={() => setInvoiceTab(t.id)}
-                className="rounded-xl py-2 text-[11px] font-extrabold transition"
+                className="rounded-xl py-2 px-1 text-[10px] font-extrabold transition truncate"
                 style={
                   active
                     ? { backgroundColor: 'var(--brand-dark)', color: '#fff' }
@@ -627,7 +705,7 @@ export function MonthlyRevenuePage() {
           className="brand-btn w-full rounded-2xl py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
         >
           <Plus className="h-4 w-4" />
-          {generating ? 'Gerando boletos no Asaas...' : `Gerar Mensalidades (${providers.length} fornecedor(es))`}
+          {generating ? 'Gerando mensalidades...' : `Gerar Mensalidades (${providers.length} fornecedor(es))`}
         </button>
 
         {feedback && (
@@ -642,13 +720,16 @@ export function MonthlyRevenuePage() {
               {invoiceTab === 'pending'
                 ? 'Nenhuma cobrança pendente neste mês.'
                 : invoiceTab === 'paid'
-                  ? 'Nenhuma cobrança confirmada como paga neste mês.'
-                  : `Nenhuma cobrança registrada em ${selectedMonth}.`}
+                  ? 'Nenhuma cobrança paga neste mês.'
+                  : invoiceTab === 'cancelled'
+                    ? 'Nenhuma cobrança cancelada neste mês.'
+                    : `Nenhuma cobrança registrada em ${selectedMonth}.`}
             </p>
           ) : (
             displayedInvoices.map((inv) => {
               const badge = statusBadge(inv.status);
               const cached = chargeCache[inv.asaas_payment_id];
+              const mType = inferPaymentMethod(inv, cached);
               return (
                 <div
                   key={inv.id}
@@ -657,10 +738,13 @@ export function MonthlyRevenuePage() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-xs font-extrabold truncate">{inv.provider_name}</p>
-                      <p className="text-[10.5px] opacity-60 truncate">
-                        {inv.asaas_payment_id} • {inv.provider_email}
-                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-extrabold text-slate-700">
+                          {methodLabel(mType)}
+                        </span>
+                        <p className="text-xs font-extrabold truncate">{inv.provider_name}</p>
+                      </div>
+                      <p className="text-[10.5px] opacity-60 truncate mt-0.5">{inv.provider_email}</p>
                     </div>
                     <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold ${badge.cls}`}>
                       {badge.label}
@@ -694,15 +778,20 @@ export function MonthlyRevenuePage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <div className="flex items-center gap-3">
                       {inv.boleto_url && (
-                        <a
-                          href={inv.boleto_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPdfViewer({
+                              title: `${inv.provider_name} • ${formatMoney(inv.amount_cents)}`,
+                              url: inv.boleto_url,
+                              line: inv.digitable_line,
+                            })
+                          }
                           className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 underline"
                         >
-                          <ExternalLink className="h-3 w-3" />
-                          Abrir no Asaas
-                        </a>
+                          <FileText className="h-3 w-3" />
+                          Ver Boleto (PDF)
+                        </button>
                       )}
                       {cached && inv.status !== 'paid' && inv.status !== 'cancelled' && (
                         <button
@@ -737,20 +826,20 @@ export function MonthlyRevenuePage() {
                       <button
                         type="button"
                         disabled={busyId === inv.id}
-                        onClick={() => handleSyncInvoiceWithAsaas(inv)}
+                        onClick={() => handleSyncInvoice(inv)}
                         className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[10.5px] font-extrabold text-white transition disabled:opacity-60"
                         style={{ backgroundColor: 'var(--brand-dark)' }}
                       >
                         <RefreshCw className={`h-3 w-3 ${busyId === inv.id ? 'animate-spin' : ''}`} />
-                        {busyId === inv.id ? 'Validando...' : 'Validar no Asaas'}
+                        {busyId === inv.id ? 'Verificando...' : 'Verificar Pagamento'}
                       </button>
                     ) : inv.status === 'paid' ? (
                       <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-700">
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Confirmado pelo Asaas {inv.paid_at ? `em ${formatDateBR(inv.paid_at.slice(0, 10))}` : ''}
+                        Pago {inv.paid_at ? `em ${formatDateBR(inv.paid_at.slice(0, 10))}` : ''}
                       </span>
                     ) : (
-                      <span className="text-[10.5px] font-bold text-rose-600">Estornado / Cancelado</span>
+                      <span className="text-[10.5px] font-bold text-rose-600">Cancelado / Estornado</span>
                     )}
                   </div>
                 </div>
@@ -760,7 +849,67 @@ export function MonthlyRevenuePage() {
         </div>
       </section>
 
-      {/* Modal Persistente de QR Code / Pagamento Asaas: só fecha após confirmação do Asaas */}
+      {/* Visualizador de PDF do Boleto dentro do próprio Gendlez */}
+      {pdfViewer && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3">
+          <div
+            className="w-full max-w-[440px] h-[85dvh] rounded-[26px] border p-4 flex flex-col gap-3 shadow-2xl"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider opacity-60">Boleto Bancário</p>
+                <h3 className="text-xs font-extrabold truncate">{pdfViewer.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPdfViewer(null)}
+                className="h-8 w-8 rounded-full border bg-white flex items-center justify-center shrink-0"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {pdfViewer.line && (
+              <div className="rounded-xl bg-white border px-3 py-2 flex items-center justify-between gap-2 text-[10.5px] font-mono" style={{ borderColor: 'var(--border)' }}>
+                <span className="truncate">{pdfViewer.line}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(pdfViewer.line || '');
+                    setFeedback('Linha digitável copiada!');
+                  }}
+                  className="shrink-0 font-bold text-slate-800 inline-flex items-center gap-1"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copiar
+                </button>
+              </div>
+            )}
+
+            <div className="flex-1 rounded-2xl overflow-hidden border bg-white" style={{ borderColor: 'var(--border)' }}>
+              <iframe
+                src={pdfViewer.url}
+                title={pdfViewer.title}
+                className="w-full h-full border-0"
+              />
+            </div>
+
+            <a
+              href={pdfViewer.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="brand-btn w-full rounded-2xl py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Baixar / Abrir PDF em nova aba
+            </a>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Persistente de Pagamento: só fecha após confirmação do recebimento */}
       {activeCheckout && (
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <div
@@ -772,9 +921,9 @@ export function MonthlyRevenuePage() {
                 <div className="mx-auto h-14 w-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
                   <CheckCircle2 className="h-8 w-8" />
                 </div>
-                <h3 className="text-base font-extrabold text-emerald-950">Pagamento Confirmado pelo Asaas!</h3>
-                <p className="text-xs opacity-70">
-                  Cobrança <strong>{activeCheckout.id}</strong> recebida com sucesso e movida para a aba{' '}
+                <h3 className="text-base font-extrabold text-emerald-950">Pagamento Confirmado!</h3>
+                <p className="text-xs opacity-75">
+                  O estabelecimento agradece a preferência! Sua cobrança foi confirmada e registrada em{' '}
                   <strong>Pagas</strong>.
                 </p>
                 <button
@@ -794,9 +943,8 @@ export function MonthlyRevenuePage() {
                   <AlertTriangle className="h-8 w-8" />
                 </div>
                 <h3 className="text-base font-extrabold text-rose-950">Pagamento Estornado / Cancelado</h3>
-                <p className="text-xs opacity-70">
-                  O Asaas informou o estorno ou cancelamento da cobrança <strong>{activeCheckout.id}</strong>. Qualquer
-                  agendamento vinculado foi cancelado automaticamente.
+                <p className="text-xs opacity-75">
+                  O pagamento foi estornado ou cancelado. Qualquer agendamento vinculado foi cancelado automaticamente.
                 </p>
                 <button
                   type="button"
@@ -814,11 +962,11 @@ export function MonthlyRevenuePage() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="h-4 w-4 text-emerald-700" />
-                    <span className="text-[11px] font-extrabold uppercase tracking-wider">Pagamento Asaas</span>
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider">Pagamento Seguro</span>
                   </div>
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 px-2.5 py-0.5 text-[10px] font-extrabold">
                     <Loader2 className="h-3 w-3 animate-spin" />
-                    Aguardando Asaas
+                    Aguardando pagamento
                   </span>
                 </div>
 
@@ -833,7 +981,7 @@ export function MonthlyRevenuePage() {
                       <div className="rounded-2xl border-2 border-slate-100 bg-white p-2 shadow-xs">
                         <img
                           src={`data:image/png;base64,${activeCheckout.pixQrCodeBase64}`}
-                          alt="QR Code PIX Asaas"
+                          alt="QR Code PIX"
                           className="h-44 w-44"
                         />
                       </div>
@@ -874,22 +1022,27 @@ export function MonthlyRevenuePage() {
                   ) : null}
 
                   {(activeCheckout.bankSlipUrl || activeCheckout.invoiceUrl) && (
-                    <a
-                      href={activeCheckout.bankSlipUrl || activeCheckout.invoiceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfViewer({
+                          title: `Boleto / Fatura • ${formatMoney(Math.round(activeCheckout.value * 100))}`,
+                          url: activeCheckout.bankSlipUrl || activeCheckout.invoiceUrl,
+                          line: activeCheckout.identificationField,
+                        })
+                      }
                       className="inline-flex items-center gap-1 text-xs font-bold underline"
                       style={{ color: 'var(--brand-primary)' }}
                     >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Abrir Fatura / Boleto no Asaas
-                    </a>
+                      <FileText className="h-3.5 w-3.5" />
+                      Visualizar Boleto / Fatura aqui
+                    </button>
                   )}
                 </div>
 
                 <p className="text-[11px] text-center opacity-70 leading-relaxed">
-                  Esta tela permanece aberta até o <strong>webhook / sistema Asaas</strong> confirmar o recebimento.
-                  Verificando automaticamente a cada 5s...
+                  Aguardando o pagamento... Esta tela será atualizada automaticamente assim que o recebimento for
+                  confirmado.
                 </p>
 
                 <button
@@ -899,7 +1052,7 @@ export function MonthlyRevenuePage() {
                   className="brand-btn w-full rounded-2xl py-3 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${checkingActive ? 'animate-spin' : ''}`} />
-                  {checkingActive ? 'Consultando Asaas...' : 'Verificar Recebimento no Asaas'}
+                  {checkingActive ? 'Verificando...' : 'Verificar Pagamento'}
                 </button>
               </>
             )}

@@ -2,14 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   Clock,
-  CreditCard,
   ExternalLink,
   Info,
   MapPin,
-  QrCode,
   UserCheck,
   X,
 } from 'lucide-react';
+import { AsaasCheckoutBox } from '../../shared/components/AsaasCheckoutBox';
 import { backend } from '../../infrastructure/backend';
 import {
   calcDepositCents,
@@ -117,11 +116,6 @@ export function BookingHome({
   const [bookingModalService, setBookingModalService] = useState<Service | null>(null);
 
   const [showCheckout, setShowCheckout] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'pix' | 'card'>('pix');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardName, setCardName] = useState('');
-  const [cardExp, setCardExp] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -902,90 +896,24 @@ export function BookingHome({
               crédito e você tem <strong>24h para remarcar</strong> outro dia ou horário.
             </p>
 
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('pix')}
-                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold"
-                style={
-                  paymentMethod === 'pix'
-                    ? { borderColor: 'var(--brand-primary)', backgroundColor: 'var(--brand-soft)' }
-                    : { borderColor: '#e2e8f0' }
-                }
-              >
-                <QrCode className="h-4 w-4" />
-                Pix
-              </button>
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('card')}
-                className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold"
-                style={
-                  paymentMethod === 'card'
-                    ? { borderColor: 'var(--brand-primary)', backgroundColor: 'var(--brand-soft)' }
-                    : { borderColor: '#e2e8f0' }
-                }
-              >
-                <CreditCard className="h-4 w-4" />
-                Cartão
-              </button>
+            <div className="mt-4">
+              <AsaasCheckoutBox
+                amountCents={calcDepositCents(activeBookingService.price_cents)}
+                description={`Sinal 30% - ${activeBookingService.name}`}
+                customer={{
+                  name: user.name,
+                  email: user.email,
+                  phone: bookingPhone || user.phone,
+                }}
+                allowedMethods={['pix', 'boleto', 'card']}
+                isDeposit={true}
+                clinicName={clinic.name}
+                submitLabel="Pagar sinal e agendar"
+                onConfirmed={async (chosen) => {
+                  await submitBooking(chosen === 'card' ? 'card' : 'pix');
+                }}
+              />
             </div>
-
-            {paymentMethod === 'pix' ? (
-              <div className="mt-4 rounded-2xl bg-slate-50 p-4 text-center border border-slate-200">
-                <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-2xl bg-white border border-slate-200">
-                  <QrCode className="h-16 w-16 text-slate-800" />
-                </div>
-                <p className="mt-2.5 text-xs font-bold">
-                  Sinal: {formatMoney(calcDepositCents(activeBookingService.price_cents))}
-                </p>
-                <p className="mt-1 text-[10px] text-slate-500 break-all bg-white rounded-lg p-2 border border-slate-100">
-                  00020126580014BR.GOV.BCB.PIX0136wb-studio-beleza-pix
-                </p>
-              </div>
-            ) : (
-              <div className="mt-4 space-y-2">
-                <input
-                  type="text"
-                  value={cardNumber}
-                  onChange={(e) => setCardNumber(e.target.value)}
-                  placeholder="Número do cartão"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                />
-                <input
-                  type="text"
-                  value={cardName}
-                  onChange={(e) => setCardName(e.target.value)}
-                  placeholder="Nome no cartão"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    value={cardExp}
-                    onChange={(e) => setCardExp(e.target.value)}
-                    placeholder="MM/AA"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="text"
-                    value={cardCvv}
-                    onChange={(e) => setCardCvv(e.target.value)}
-                    placeholder="CVV"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => submitBooking(paymentMethod)}
-              className="brand-btn mt-4 w-full rounded-2xl py-3 text-xs font-extrabold"
-            >
-              {submitting ? 'Processando...' : 'Pagar sinal e agendar'}
-            </button>
           </div>
         </div>
       )}

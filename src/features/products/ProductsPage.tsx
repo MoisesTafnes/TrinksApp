@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
-  CreditCard,
   ExternalLink,
   Info,
   MapPin,
@@ -10,12 +9,12 @@ import {
   Package,
   Pencil,
   Plus,
-  QrCode,
   Save,
   ShoppingBag,
   Trash2,
   X,
 } from 'lucide-react';
+import { AsaasCheckoutBox } from '../../shared/components/AsaasCheckoutBox';
 import { backend } from '../../infrastructure/backend';
 import {
   formatMoney,
@@ -115,7 +114,6 @@ export function ProductsPage({
   const [paymentMethod, setPaymentMethod] = useState<'pix' | 'card' | 'whatsapp'>('pix');
   const [buyPhone, setBuyPhone] = useState(user.phone || '');
   const [buyNotes, setBuyNotes] = useState('');
-  const [submittingOrder, setSubmittingOrder] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<number | null>(null);
   const [busyProductId, setBusyProductId] = useState<number | null>(null);
 
@@ -285,7 +283,6 @@ export function ProductsPage({
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!buyModalProduct) return;
-    setSubmittingOrder(true);
     setErrorMsg('');
     try {
       let activeUser = user;
@@ -308,8 +305,6 @@ export function ProductsPage({
       setConfirmWhatsappOrder(order);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erro ao finalizar pedido.');
-    } finally {
-      setSubmittingOrder(false);
     }
   };
 
@@ -1208,71 +1203,42 @@ export function ProductsPage({
               )}
             </div>
 
-            {/* Forma de pagamento */}
+            {/* Pagamento somente Cartão ou Pix */}
             <div className="space-y-1.5">
-              <p className="text-xs font-extrabold">Forma de pagamento</p>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'pix', label: 'Pix', icon: QrCode },
-                  { id: 'card', label: 'Cartão', icon: CreditCard },
-                  { id: 'whatsapp', label: 'WhatsApp', icon: WhatsAppSymbolSvg },
-                ].map((opt) => {
-                  const Icon = opt.icon;
-                  const active = paymentMethod === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setPaymentMethod(opt.id as typeof paymentMethod)}
-                      className="flex flex-col items-center gap-1 rounded-xl border py-2.5 text-[11px] font-bold transition"
-                      style={
-                        active
-                          ? { backgroundColor: 'var(--brand-dark)', color: '#fff', borderColor: 'var(--brand-dark)' }
-                          : { backgroundColor: 'var(--bg)', color: 'var(--text)', borderColor: 'var(--border)' }
-                      }
-                    >
-                      <Icon className="h-4 w-4" />
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <p className="text-xs font-extrabold">Pagamento (Pix ou Cartão)</p>
+              <AsaasCheckoutBox
+                amountCents={buyModalProduct.price_cents * quantity}
+                description={`Produto: ${buyModalProduct.name} (${quantity}x)`}
+                customer={{
+                  name: user.name,
+                  email: user.email,
+                  phone: buyPhone || user.phone,
+                }}
+                allowedMethods={['pix', 'card']}
+                isDeposit={false}
+                clinicName={clinic.name}
+                submitLabel="Pagar e confirmar pedido"
+                onConfirmed={async (chosen) => {
+                  const cleanPhone = (buyPhone || user.phone || '').trim();
+                  let activeUser = user;
+                  if (!user.phone && cleanPhone) {
+                    activeUser = await backend.updateUserProfile(user.id, { phone: cleanPhone });
+                    onUserUpdated(activeUser);
+                  }
+                  const finalMethod = chosen === 'card' ? 'card' : 'pix';
+                  const order = await backend.createProductOrder(activeUser, {
+                    productId: buyModalProduct.id,
+                    quantity,
+                    paymentMethod: finalMethod,
+                    deliveryMode,
+                    notes: buyNotes,
+                  });
+                  await backend.updateProductOrderStatus(order.id, 'paid', finalMethod);
+                  setBuyModalProduct(null);
+                  await onRefresh();
+                }}
+              />
             </div>
-
-            {!user.phone && (
-              <div className="space-y-1">
-                <label className="block text-xs font-extrabold text-amber-900">
-                  Seu WhatsApp (obrigatório)
-                </label>
-                <input
-                  required
-                  type="tel"
-                  value={buyPhone}
-                  onChange={(e) => setBuyPhone(e.target.value)}
-                  placeholder="+55 81 99999-9999"
-                  className="w-full rounded-xl border px-3 py-2 text-xs"
-                  style={{ borderColor: 'var(--border)' }}
-                />
-              </div>
-            )}
-
-            <input
-              value={buyNotes}
-              onChange={(e) => setBuyNotes(e.target.value)}
-              placeholder="Observação opcional (Ex: endereço para entrega ou horário de retirada)"
-              className="w-full rounded-xl border px-3 py-2 text-xs"
-              style={{ borderColor: 'var(--border)' }}
-            />
-
-            <button
-              type="submit"
-              disabled={submittingOrder}
-              className="brand-btn w-full rounded-full py-3.5 text-xs font-extrabold shadow-sm"
-            >
-              {submittingOrder
-                ? 'Registrando pedido...'
-                : `Confirmar pedido · ${formatMoney(buyModalProduct.price_cents * quantity)}`}
-            </button>
           </form>
         </div>
       )}
