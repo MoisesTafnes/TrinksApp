@@ -294,7 +294,7 @@ export function AdminPanel({
   const [catDesc, setCatDesc] = useState('');
   const [catColor, setCatColor] = useState('#C59B5F');
 
-  const ownerProviderId = user.role === 'admin' ? user.id : user.provider_id || undefined;
+  const ownerProviderId = user.role === 'admin' || user.role === 'super_admin' ? user.id : user.provider_id || undefined;
 
   const [stName, setStName] = useState('');
   const [stEmail, setStEmail] = useState('');

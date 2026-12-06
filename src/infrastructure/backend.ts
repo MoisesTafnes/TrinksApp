@@ -1503,9 +1503,12 @@ export const backend = {
         query = query.eq('provider_id', providerId);
       }
 
-      const [{ data, error }, fallbackStaff] = await Promise.all([
+      const [{ data, error }, fallbackStaff, superProfilesRes] = await Promise.all([
         query,
         this.getStaff(providerId).catch(() => [] as StaffMember[]),
+        providerId
+          ? supabase.from('profiles').select('id').eq('role', 'super_admin')
+          : Promise.resolve({ data: [] as Array<{ id: string }> }),
       ]);
       if (error && providerId && /provider_id/i.test(error.message)) {
         // migration_v11 not yet run: never leak Walkiane's services to a new provider
@@ -1513,7 +1516,30 @@ export const backend = {
       }
       if (error) throw new Error(error.message);
 
-      return (data || []).map((row: any) => {
+      let rows = data || [];
+      if (providerId) {
+        const superIds = ((superProfilesRes as any)?.data || [])
+          .map((p: { id: string }) => p.id)
+          .filter((sid: string) => sid !== providerId);
+        if (superIds.length > 0) {
+          const { data: superSvcs } = await supabase
+            .from('services')
+            .select(
+              `*,
+               categories(name, color),
+               service_staff(profiles(id, email, name, specialty, avatar_url, phone))`
+            )
+            .eq('active', true)
+            .in('provider_id', superIds)
+            .order('id', { ascending: true });
+          if (superSvcs && superSvcs.length > 0) {
+            const seenIds = new Set(rows.map((r: any) => r.id));
+            rows = [...rows, ...superSvcs.filter((r: any) => !seenIds.has(r.id))];
+          }
+        }
+      }
+
+      return rows.map((row: any) => {
         const linkedStaff = (row.service_staff || []).map((ss: any) => ss.profiles).filter(Boolean);
         return {
           id: row.id,
@@ -1534,12 +1560,15 @@ export const backend = {
     }
 
     const store = getLocalStore();
+    const superIds = new Set(store.profiles.filter((p) => p.role === 'super_admin').map((p) => p.id));
     const fallbackStaff = store.profiles.filter(
       (p) => (p.role === 'staff' || p.role === 'admin') && (!providerId || p.id === providerId || p.provider_id === providerId)
     );
-    return store.services
-      .filter((s: any) => s.active && (!providerId || s.provider_id === providerId))
-      .map((s) => {
+    const ownSvcs = store.services.filter((s: any) => s.active && (!providerId || s.provider_id === providerId));
+    const superSvcs = providerId
+      ? store.services.filter((s: any) => s.active && superIds.has(s.provider_id) && s.provider_id !== providerId)
+      : [];
+    return [...ownSvcs, ...superSvcs].map((s) => {
         const cat = store.categories.find((c) => c.id === s.category_id);
         const linkedStaff = store.profiles.filter(
           (p) => (p.role === 'staff' || p.role === 'admin') && s.staff_ids.includes(p.id)
